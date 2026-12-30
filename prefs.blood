@@ -44,6 +44,8 @@ pub struct Prefs {
     lang: u64 = 0
     // 0: the recorded bandoneon when it is there, 1: the reed synth.
     sound: u64 = 0
+    // The computer keyboard plays the buttons: 0 off, 1 the right hand, 2 the left hand.
+    pc_hand: u64 = 0
 }
 
 pub const LABEL_NAMES: [str; 4] = ["Nota", "Nota y octava", "Número del botón", "Nada, para memorizar"]
@@ -85,6 +87,7 @@ pub fn sanitize(p: Prefs) -> Prefs {
         sec_acc: p.sec_acc % 60
         lang: p.lang % LANG_NAMES.len()
         sound: p.sound % 2
+        pc_hand: p.pc_hand % 3
         a4: p.a4 % 2
     }
 }

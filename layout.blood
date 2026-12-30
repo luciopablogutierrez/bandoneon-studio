@@ -76,6 +76,131 @@ pub fn same_both_ways(hand: u64, i: u64) -> bool {
     key_note(hand, i, DIR_OPEN) == key_note(hand, i, DIR_CLOSE)
 }
 
+/// The computer keyboard, row by row, as it is used to play one hand: 38 keys, letters and
+/// digits plus comma and period, which most layouts have without Shift.
+pub const PC_ROWS: [str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm,."]
+/// The same keys as printed on them.
+pub const PC_LABELS: [str; 4] = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM,."]
+/// The character code each key types, PC_ROWS in order, and with Caps Lock or Shift.
+pub const PC_CODES: [u32; 38] = [49u32, 50u32, 51u32, 52u32, 53u32, 54u32, 55u32, 56u32, 57u32, 48u32, 113u32, 119u32, 101u32, 114u32, 116u32, 121u32, 117u32, 105u32, 111u32, 112u32, 97u32, 115u32, 100u32, 102u32, 103u32, 104u32, 106u32, 107u32, 108u32, 122u32, 120u32, 99u32, 118u32, 98u32, 110u32, 109u32, 44u32, 46u32]
+pub const PC_CODES_UP: [u32; 38] = [49u32, 50u32, 51u32, 52u32, 53u32, 54u32, 55u32, 56u32, 57u32, 48u32, 81u32, 87u32, 69u32, 82u32, 84u32, 89u32, 85u32, 73u32, 79u32, 80u32, 65u32, 83u32, 68u32, 70u32, 71u32, 72u32, 74u32, 75u32, 76u32, 90u32, 88u32, 67u32, 86u32, 66u32, 78u32, 77u32, 44u32, 46u32]
+/// How far each row of a computer keyboard starts to the right, in key widths.
+const PC_SHIFT: [f32; 4] = [0.0, 0.5, 0.75, 1.25]
+
+/// Which button of `hand` each computer key plays: the keyboard rows are laid over the hand's
+/// chart and each key takes the nearest free button, closest pairs first, so neighbouring keys
+/// play neighbouring buttons. One entry per key, PC_ROWS in order; NONE for keys left over.
+pub fn pc_map(hand: u64) -> Vec<u64> {
+    let n = key_count(hand)
+    let lo_x: f32 = 100000.0
+    let hi_x: f32 = 0.0
+    let lo_y: f32 = 100000.0
+    let hi_y: f32 = 0.0
+    for i in 0..n {
+        let k = key_of(hand, i)
+        lo_x = std.num.min(lo_x, k.x)
+        hi_x = std.num.max(hi_x, k.x)
+        lo_y = std.num.min(lo_y, k.y)
+        hi_y = std.num.max(hi_y, k.y)
+    }
+    let kx: Vec<f32> = []
+    let ky: Vec<f32> = []
+    for r in 0..4u64 {
+        for c in 0..PC_ROWS[r].len() {
+            kx.push(lo_x + (c.to_f32() + PC_SHIFT[r]) / 10.25 * (hi_x - lo_x))
+            ky.push(lo_y + r.to_f32() / 3.0 * (hi_y - lo_y))
+        }
+    }
+    let keys = kx.len()
+    let map: Vec<u64> = Vec.filled(keys, NONE)
+    let used: Vec<bool> = Vec.filled(n, false)
+    for _ in 0..std.num.min(keys, n) {
+        let best: f32 = 1.0e12
+        let bk = NONE
+        let bb = NONE
+        for j in 0..keys {
+            if map[j] != NONE {
+                continue
+            }
+            for i in 0..n {
+                if used[i] {
+                    continue
+                }
+                let k = key_of(hand, i)
+                let d = (k.x - kx[j]) * (k.x - kx[j]) + (k.y - ky[j]) * (k.y - ky[j])
+                if d < best {
+                    best = d
+                    bk = j
+                    bb = i
+                }
+            }
+        }
+        map[bk] = bb
+        used[bb] = true
+    }
+    // Closest pairs first leaves the last keys far from their buttons: swap any two keys
+    // (or move a button to a spare key) while that shortens the total distance.
+    let better = true
+    let rounds: u64 = 0
+    while better && rounds < 50 {
+        better = false
+        rounds += 1
+        for a in 0..keys {
+            for b in (a + 1)..keys {
+                let now = pc_cost(hand, map[a], kx[a], ky[a]) + pc_cost(hand, map[b], kx[b], ky[b])
+                let swapped = pc_cost(hand, map[b], kx[a], ky[a]) + pc_cost(hand, map[a], kx[b], ky[b])
+                if swapped + 0.01 < now {
+                    let t = map[a]
+                    map[a] = map[b]
+                    map[b] = t
+                    better = true
+                }
+            }
+        }
+    }
+    map
+}
+
+fn pc_cost(hand: u64, button: u64, x: f32, y: f32) -> f32 {
+    if button == NONE {
+        return 0.0
+    }
+    let k = key_of(hand, button)
+    (k.x - x) * (k.x - x) + (k.y - y) * (k.y - y)
+}
+
+/// The computer key that plays button `i` of `hand` (uppercase, as printed on the keys), or "".
+pub fn pc_key_for(map: [u64], i: u64) -> str {
+    let j: u64 = 0
+    for r in 0..4u64 {
+        for c in 0..PC_LABELS[r].len() {
+            if map[j] == i {
+                return PC_LABELS[r][c..c + 1].clone()
+            }
+            j += 1
+        }
+    }
+    ""
+}
+
+test "every right-hand button gets a computer key, and no key plays two buttons" {
+    for h in 0..2u64 {
+        let map = pc_map(h)
+        assert map.len() == 38
+        let seen: Vec<bool> = Vec.filled(key_count(h), false)
+        let given: u64 = 0
+        for b in map {
+            if b != NONE {
+                assert !seen[b]
+                seen[b] = true
+                given += 1
+            }
+        }
+        assert given == key_count(h)
+    }
+    assert pc_key_for(pc_map(HAND_RIGHT), pc_map(HAND_RIGHT)[0]) == "1"
+}
+
 test "142 voices" {
     assert key_count(HAND_RIGHT) == 38
     assert key_count(HAND_LEFT) == 33

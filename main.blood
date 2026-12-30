@@ -95,6 +95,8 @@ pub enum Msg {
     Sound
     Dropped
     OpenRecent(u64)
+    PcKeys
+    PcHand
 }
 
 pub struct State {
@@ -400,6 +402,9 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
     let dim = s.focus != NONE && s.focus != hand
     let quiz_find = s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_kind == 1 && s.quiz_key != NONE
     let quiz_name = s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_kind == 0
+    // The computer keys of this hand, when the computer keyboard plays it.
+    let pc_on = s.p.pc_hand == hand + 1
+    let pc: Vec<u64> = if pc_on { pc_map(hand) } else { [] }
     let base = ui.Style { corners: .Circle, font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(ink()), border_w: 1.0, border: .Some(edge()), shadow_blur: 3.0, shadow_dy: 2.0, shadow_alpha: 0.22, animate: true }
     let small = v.style(ui.Style { font: ui.Font.sized(9.0, ui.FACE_REGULAR), color: .Some(ink2()) })
     let label_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
@@ -438,8 +443,11 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
                 ..base
             })
             let text = if hide { "" } else { key_label(s, hand, i, dir) }
+            let pc_label = if pc_on { pc_key_for(pc.view_of(), i) } else { "" }
             let second = if hide {
                 ""
+            } else if !pc_label.is_empty() {
+                "[${pc_label}]"
             } else if s.fingers && c_finger(hand, i, dir) > 0 {
                 "dedo ${c_finger(hand, i, dir)}"
             } else if s.p.other_dir && !same_both_ways(hand, i) {
@@ -496,6 +504,20 @@ fn draw(s: State, mut v: ui.View<Msg>) {
 
     v.col("app", ui.Box { h: .Fill, style: app_style }) { mut v =>
         v.key(.Space, ui.Mods {}, if s.p.tab == TAB_KEYS { Msg.Flip } else { Msg.Play })
+        if s.p.pc_hand > 0 {
+            let pc_hand = s.p.pc_hand - 1
+            let pc = pc_map(pc_hand)
+            for j in 0..pc.len() {
+                if pc[j] != NONE {
+                    v.key(.Char { ch: PC_CODES[j] }, ui.Mods {}, Msg.Press(pc_hand, pc[j]))
+                    if PC_CODES_UP[j] != PC_CODES[j] {
+                        v.key(.Char { ch: PC_CODES_UP[j] }, ui.Mods {}, Msg.Press(pc_hand, pc[j]))
+                        v.key(.Char { ch: PC_CODES_UP[j] }, ui.Mods { shift: true }, Msg.Press(pc_hand, pc[j]))
+                    }
+                }
+            }
+            v.key(.Enter, ui.Mods {}, Msg.PcHand)
+        }
         // Top bar.
         v.row("top", ui.Box { align: .Center, gap: 10.0, style: bar_style }) { mut v =>
             v.col("logo", ui.Box { w: .Fixed { pt: 30.0 }, h: .Fixed { pt: 30.0 }, align: .Center, justify: .Center, style: logo }) { mut v =>
@@ -603,6 +625,14 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         row_label(mut v, t(s.p.lang, "Ayudas"), small)
                         v.button_styled("col", t(s.p.lang, "Colores por octava"), if s.p.colors { btn_on } else { btn_quiet }, Msg.Colors)
                         v.button_styled("oth", t(s.p.lang, "Ver también la otra dirección"), if s.p.other_dir { btn_on } else { btn_quiet }, Msg.OtherDir)
+                    }
+                    v.row("r3", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                        row_label(mut v, t(s.p.lang, "Teclado de la computadora"), small)
+                        let pc_text = if s.p.pc_hand == 1 { t(s.p.lang, "Toca la mano derecha") } else if s.p.pc_hand == 2 { t(s.p.lang, "Toca la mano izquierda") } else { t(s.p.lang, "Apagado") }
+                        v.button_styled("pc", pc_text, if s.p.pc_hand > 0 { btn_on } else { btn_quiet }, Msg.PcKeys)
+                        if s.p.pc_hand > 0 {
+                            v.text("pch", t(s.p.lang, "Cada tecla toca el botón que la muestra entre corchetes. Espacio cambia el fuelle y Enter cambia de mano."), small)
+                        }
                     }
                     v.text("tip", t(s.p.lang, "Consejo: los botones que no muestran una segunda nota suenan igual en los dos sentidos."), small)
                 }
@@ -1610,6 +1640,12 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
             }
             s.flash_gen += 1
             cmds.after(std.time.Duration { ns: 350000000 }, Msg.Unflash(s.flash_gen))
+        }
+        .PcKeys => {
+            s.p.pc_hand = (s.p.pc_hand + 1) % 3
+        }
+        .PcHand => {
+            s.p.pc_hand = if s.p.pc_hand == 1 { 2 } else { 1 }
         }
         .Unflash(g) => {
             if g == s.flash_gen {

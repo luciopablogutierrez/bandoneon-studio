@@ -49,6 +49,26 @@ $lnk = $shell.CreateShortcut((Join-Path $menu 'Bandoneon Studio.lnk'))
 $lnk.TargetPath = Join-Path $dest 'bandoneon-studio.exe'
 $lnk.WorkingDirectory = $dest
 $lnk.Save()
+# Scores open with a double click: .musicxml and .mxl get Bandoneon Studio in "Open with", and
+# it becomes the default only for a type no other program has claimed (MuseScore keeps its own).
+$exe = Join-Path $dest 'bandoneon-studio.exe'
+$classes = 'HKCU:\Software\Classes'
+$prog = "$classes\BandoneonStudio.Score"
+New-Item -Force "$prog\shell\open\command" | Out-Null
+Set-Item $prog 'MusicXML score (Bandoneon Studio)'
+Set-Item "$prog\shell\open\command" ('"' + $exe + '" "%1"')
+New-Item -Force "$prog\DefaultIcon" | Out-Null
+Set-Item "$prog\DefaultIcon" ('"' + $exe + '",0')
+foreach ($ext in '.musicxml', '.mxl') {
+    $key = "$classes\$ext"
+    if (-not (Test-Path $key)) { New-Item $key | Out-Null }
+    if (-not (Test-Path "$key\OpenWithProgids")) { New-Item "$key\OpenWithProgids" | Out-Null }
+    New-ItemProperty -Force -Path "$key\OpenWithProgids" -Name 'BandoneonStudio.Score' -Value '' -PropertyType String | Out-Null
+    $current = (Get-Item $key).GetValue('')
+    $chosen = Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$ext\UserChoice"
+    $system = Test-Path "Registry::HKEY_LOCAL_MACHINE\Software\Classes\$ext"
+    if (-not $current -and -not $chosen -and -not $system) { Set-Item $key 'BandoneonStudio.Score' }
+}
 Write-Host "Bandoneon Studio is installed in $dest. You will find it in the Start menu."
 Write-Host "To uninstall it, run $dest\uninstall.ps1"
 '@ | Set-Content -Encoding utf8 (Join-Path $app 'install.ps1')
@@ -57,6 +77,13 @@ Write-Host "To uninstall it, run $dest\uninstall.ps1"
 # Uninstalls Bandoneon Studio for this user. Preferences (%APPDATA%\BandoneonStudio) are kept.
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\BandoneonStudio'
 Remove-Item (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Bandoneon Studio.lnk') -ErrorAction SilentlyContinue
+# Forget the score file types it registered.
+Remove-Item -Recurse 'HKCU:\Software\Classes\BandoneonStudio.Score' -ErrorAction SilentlyContinue
+foreach ($ext in '.musicxml', '.mxl') {
+    $key = "HKCU:\Software\Classes\$ext"
+    Remove-ItemProperty -Path "$key\OpenWithProgids" -Name 'BandoneonStudio.Score' -ErrorAction SilentlyContinue
+    if ((Test-Path $key) -and (Get-Item $key).GetValue('') -eq 'BandoneonStudio.Score') { Set-Item $key '' }
+}
 Set-Location $env:TEMP
 Remove-Item -Recurse -Force $dest
 Write-Host 'Bandoneon Studio was uninstalled.'
@@ -67,7 +94,8 @@ Bandoneon Studio
 ===========
 Portable: run bandoneon-studio.exe from this folder.
 Install: right-click install.ps1 > "Run with PowerShell".
-Open a score: bandoneon-studio.exe path\to\song.musicxml (or drag the file onto the exe).
+Open a score: bandoneon-studio.exe path\to\song.musicxml, drag the file onto the window, or,
+once installed, double-click a .musicxml or .mxl file (or right-click > Open with).
 Preferences are saved in %APPDATA%\BandoneonStudio\prefs.json.
 '@ | Set-Content -Encoding utf8 (Join-Path $app 'README.txt')
 
