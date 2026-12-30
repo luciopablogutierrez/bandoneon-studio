@@ -5,6 +5,7 @@ Package {
     deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.tokens", source: .Blood }]
     ffi: Ffi {
         symbols: ["bando_*"]
+        macos: Link { c_sources: ["audio_mac.c"], frameworks: ["AudioToolbox", "CoreAudio", "CoreFoundation"] }
         windows: Link { c_sources: ["audio_win.c"], libs: ["winmm", "user32", "gdi32", "comdlg32", "shell32"] }
     }
 }

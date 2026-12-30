@@ -1,4 +1,4 @@
-// bandoscore.dll: the score engraving bridge of Bandoneón Studio.
+// bandoscore.dll (libbandoscore.dylib on macOS): the score engraving bridge of Bandoneón Studio.
 // Verovio (LGPL-3.0, verovio.dll, loaded dynamically) engraves the MusicXML into SVG pages, and
 // lunasvg (MIT, linked in) turns a page into RGBA pixels. It also reports where each measure sits
 // on the page, so the app can draw its cursor on top.
@@ -23,7 +23,11 @@ const char *vrvToolkit_renderToSVG(void *tkPtr, int page_no, bool xmlDeclaration
 void enableLog(bool value);
 }
 
+#ifdef _WIN32
 #define BS_API extern "C" __declspec(dllexport)
+#else
+#define BS_API extern "C" __attribute__((visibility("default")))
+#endif
 
 static void *tk = nullptr;
 static int pages = 0;

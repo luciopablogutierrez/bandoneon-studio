@@ -1,6 +1,7 @@
 namespace bando
 
-/// What the app remembers between runs, as JSON in %APPDATA%\BandoneonStudio\prefs.json.
+/// What the app remembers between runs, as JSON in %APPDATA%\BandoneonStudio\prefs.json
+/// (on macOS, ~/Library/Application Support/BandoneonStudio/prefs.json).
 @derive(Copy, Eq, std.Json)
 pub struct Prefs {
     tab: u64 = 0
@@ -89,6 +90,10 @@ pub fn sanitize(p: Prefs) -> Prefs {
 }
 
 pub fn prefs_dir() -> Option<str> needs { std.sys.Env } {
+    if std.os.target() is .MacOs {
+        let .Some(home) = std.sys.Env.var("HOME") else { return .None }
+        return .Some(std.path.join(std.path.join(home, "Library/Application Support"), "BandoneonStudio"))
+    }
     let .Some(base) = std.sys.Env.var("APPDATA") else { return .None }
     .Some(std.path.join(base, "BandoneonStudio"))
 }

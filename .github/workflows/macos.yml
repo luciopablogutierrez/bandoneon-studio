@@ -1,0 +1,50 @@
+# Builds the macOS disk image on a GitHub Mac (Apple Silicon) and, for a release tag,
+# attaches it to the release next to the Windows zip.
+name: macOS build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood 0.0.26
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/install.sh" https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh
+          sh "$RUNNER_TEMP/install.sh" --version 0.0.26
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Cache the score engraver build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bandoneon-studio-build
+          key: engraver-verovio-6.5.0-lunasvg-3.5.0-${{ hashFiles('score_engine/bandoscore.cpp') }}
+
+      - name: Build and pack
+        run: |
+          blood --version
+          sh tools/package_mac.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BandoneonStudio-macOS-arm64
+          path: dist/BandoneonStudio-macOS-arm64.dmg
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break
+            sleep 20
+          done
+          gh release upload "$GITHUB_REF_NAME" dist/BandoneonStudio-macOS-arm64.dmg --clobber
