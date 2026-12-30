@@ -2,8 +2,35 @@ namespace bando
 
 // ---- Scales ---------------------------------------------------------------------------------
 
-pub const SCALE_KINDS: [str; 4] = ["Mayor", "Menor natural", "Menor armónica", "Cromática"]
-priv const SCALE_STEPS: [[u64; 7]; 3] = [[0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10], [0, 2, 3, 5, 7, 8, 11]]
+/// The scales, in the order the preferences and the lessons store them (the first four came
+/// first, so their numbers stay). Notes as semitone bits from the root, as in Bajo Studio.
+pub const SCALE_KINDS: [str; 17] = ["Mayor", "Menor natural", "Menor armónica", "Cromática", "Menor melódica", "Dórica", "Frigia", "Lidia", "Mixolidia", "Locria", "Frigia dominante", "Penta mayor", "Penta menor", "Blues", "Tonos enteros", "Disminuida T-S", "Disminuida S-T"]
+priv const SCALE_MASKS: [u64; 17] = [2741, 1453, 2477, 4095, 2733, 1709, 1451, 2773, 1717, 1387, 1459, 661, 1193, 1257, 1365, 2925, 1755]
+pub const SCALE_MELODIC: u64 = 4
+/// Families for choosing: major and minor, the modes, pentatonics and blues, symmetric scales.
+pub const SCALE_FAMILIES: [str; 4] = ["Mayores y menores", "Modos", "Pentatónicas y blues", "Simétricas"]
+pub const SCALE_FAMILY_OF: [u64; 17] = [0, 0, 0, 3, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3]
+
+/// The scales of family `f`, in the order they are shown.
+pub fn scales_in(f: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for k in [0u64, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 3, 14, 15, 16] {
+        if SCALE_FAMILY_OF[k] == f {
+            out.push(k)
+        }
+    }
+    out
+}
+
+priv fn scale_steps(kind: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for k in 0..12u64 {
+        if (SCALE_MASKS[kind % SCALE_MASKS.len()] >> k) & 1 == 1 {
+            out.push(k)
+        }
+    }
+    out
+}
 
 /// Bellows choices for an exercise: always opening, always closing, or the bellows the
 /// keyboard needs, changing only when a note is missing.
@@ -25,23 +52,32 @@ pub fn scale_start(root: u64, hand: u64) -> u64 {
 pub fn scale_notes(root: u64, kind: u64, hand: u64, octaves: u64) -> Vec<u64> {
     let up: Vec<u64> = []
     let start = scale_start(root, hand)
+    let steps = scale_steps(kind)
     for o in 0..octaves {
-        if kind == 3 {
-            for k in 0..12u64 {
-                up.push(start + o * 12 + k)
-            }
-        } else {
-            for k in 0..7u64 {
-                up.push(start + o * 12 + SCALE_STEPS[kind][k])
-            }
+        for k in steps {
+            up.push(start + o * 12 + k)
         }
     }
     up.push(start + octaves * 12)
+    // The melodic minor goes up with the raised 6 and 7 and comes down as the natural minor,
+    // as it is taught in classical theory.
+    let down: Vec<u64> = []
+    if kind == SCALE_MELODIC {
+        for o in 0..octaves {
+            for k in scale_steps(1) {
+                down.push(start + o * 12 + k)
+            }
+        }
+    } else {
+        for i in 0..up.len() - 1 {
+            down.push(up[i])
+        }
+    }
     let out = up.clone()
-    let k = up.len() - 1
+    let k = down.len()
     while k > 0 {
         k -= 1
-        out.push(up[k])
+        out.push(down[k])
     }
     out
 }
@@ -319,6 +355,24 @@ pub fn quiz_pool(sys: u64, hand: u64, dir: u64, level: u64) -> Vec<u64> {
         }
     }
     out
+}
+
+test "every scale, with its notes" {
+    assert scale_notes(0, 5, HAND_RIGHT, 1)[0..8] == [60, 62, 63, 65, 67, 69, 70, 72]
+    assert scale_notes(0, 11, HAND_RIGHT, 1) == [60, 62, 64, 67, 69, 72, 69, 67, 64, 62, 60]
+    assert scale_notes(0, 13, HAND_RIGHT, 1)[0..7] == [60, 63, 65, 66, 67, 70, 72]
+    assert scale_notes(0, 15, HAND_RIGHT, 1).len() == 17
+    // Melodic minor: up with A and B natural, down with B-flat and A-flat.
+    let m = scale_notes(0, SCALE_MELODIC, HAND_RIGHT, 1)
+    assert m == [60, 62, 63, 65, 67, 69, 71, 72, 70, 68, 67, 65, 63, 62, 60]
+    for f in 0..SCALE_FAMILIES.len() {
+        assert scales_in(f).len() > 0
+    }
+    let seen: u64 = 0
+    for f in 0..SCALE_FAMILIES.len() {
+        seen += scales_in(f).len()
+    }
+    assert seen == SCALE_KINDS.len()
 }
 
 test "scales" {

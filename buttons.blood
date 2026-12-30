@@ -1,0 +1,153 @@
+namespace bando
+
+// What the student does with each button, for the accuracy map on the keyboard and the daily
+// review: hits and misses per button, system, hand and bellows direction, and when a missed
+// button comes back. A miss brings it back the next day; getting it right when it is due sends
+// it 3 days ahead, then 7, and then it leaves the review. Kept in buttons.txt next to the prefs,
+// one line per button used: "slot hits misses stage due".
+
+/// Room per hand and direction (the largest hand has 38 buttons).
+pub const BTN_ROOM: u64 = 40
+pub const BTN_SLOTS: u64 = 320
+/// Days until a button comes back, after a miss and after each right answer.
+pub const REVIEW_DAYS: [u64; 3] = [1, 3, 7]
+
+pub fn btn_slot(sys: u64, hand: u64, dir: u64, i: u64) -> u64 {
+    ((sys * 2 + hand) * 2 + dir) * BTN_ROOM + i
+}
+
+pub struct BtnStats {
+    hits: Vec<u64>
+    misses: Vec<u64>
+    // Review: the step reached (0 after a miss) and the day it is due (0: not in the review).
+    stage: Vec<u64>
+    due: Vec<u64>
+}
+
+pub fn BtnStats.empty() -> BtnStats {
+    BtnStats { hits: Vec.filled(BTN_SLOTS, 0u64), misses: Vec.filled(BTN_SLOTS, 0u64), stage: Vec.filled(BTN_SLOTS, 0u64), due: Vec.filled(BTN_SLOTS, 0u64) }
+}
+
+pub fn btn_hit(mut st: BtnStats, slot: u64, today: u64) {
+    if slot >= BTN_SLOTS {
+        return
+    }
+    st.hits[slot] += 1
+    // Right on a day it was due: one step further, or out of the review after the last one.
+    if st.due[slot] > 0 && st.due[slot] <= today {
+        let next = st.stage[slot] + 1
+        if next >= REVIEW_DAYS.len() {
+            st.stage[slot] = 0
+            st.due[slot] = 0
+        } else {
+            st.stage[slot] = next
+            st.due[slot] = today + REVIEW_DAYS[next]
+        }
+    }
+}
+
+pub fn btn_miss(mut st: BtnStats, slot: u64, today: u64) {
+    if slot >= BTN_SLOTS {
+        return
+    }
+    st.misses[slot] += 1
+    st.stage[slot] = 0
+    st.due[slot] = today + REVIEW_DAYS[0]
+}
+
+/// Buttons of `hand` to review today, as direction * 1000 + button.
+pub fn due_buttons(st: BtnStats, sys: u64, hand: u64, count: u64, today: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for d in 0..2u64 {
+        for i in 0..count {
+            let k = btn_slot(sys, hand, d, i)
+            if st.due[k] > 0 && st.due[k] <= today {
+                out.push(d * 1000 + i)
+            }
+        }
+    }
+    out
+}
+
+/// Every button waiting in the review, today or later.
+pub fn review_count(st: BtnStats) -> u64 {
+    let n: u64 = 0
+    for d in st.due {
+        if d > 0 {
+            n += 1
+        }
+    }
+    n
+}
+
+pub fn load_buttons_from(dir: str) -> BtnStats needs { std.sys.Fs } {
+    let st = BtnStats.empty()
+    let bytes = std.sys.Fs.read(std.path.join(dir, "buttons.txt")) ?? []
+    let text = std.text.from_utf8(bytes) ?? ""
+    for line in text.split("\n") {
+        let f = line.trim().split(" ")
+        if f.len() == 5 {
+            let slot = std.text.parse_u64(f[0]) ?? BTN_SLOTS
+            if slot < BTN_SLOTS {
+                st.hits[slot] = std.text.parse_u64(f[1]) ?? 0
+                st.misses[slot] = std.text.parse_u64(f[2]) ?? 0
+                st.stage[slot] = std.num.min(std.text.parse_u64(f[3]) ?? 0, REVIEW_DAYS.len() - 1)
+                st.due[slot] = std.text.parse_u64(f[4]) ?? 0
+            }
+        }
+    }
+    st
+}
+
+pub fn save_buttons_to(dir: str, st: BtnStats) -> bool needs { std.sys.Fs } {
+    let lines: Vec<str> = []
+    for k in 0..BTN_SLOTS {
+        if st.hits[k] > 0 || st.misses[k] > 0 || st.due[k] > 0 {
+            lines.push("${k} ${st.hits[k]} ${st.misses[k]} ${st.stage[k]} ${st.due[k]}")
+        }
+    }
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text(std.path.join(dir, "buttons.txt"), std.text.join(lines, "\n"))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+test "a missed button comes back after 1, 3 and 7 days" {
+    let st = BtnStats.empty()
+    let k = btn_slot(SYS_142, HAND_RIGHT, DIR_OPEN, 5)
+    btn_miss(mut st, k, 100)
+    assert st.due[k] == 101
+    assert due_buttons(st, SYS_142, HAND_RIGHT, 38, 100).len() == 0
+    assert due_buttons(st, SYS_142, HAND_RIGHT, 38, 101) == [5]
+    // Right before it is due: counted, but the review does not move.
+    btn_hit(mut st, k, 100)
+    assert st.due[k] == 101 && st.hits[k] == 1
+    btn_hit(mut st, k, 101)
+    assert st.due[k] == 104
+    btn_hit(mut st, k, 104)
+    assert st.due[k] == 111
+    btn_hit(mut st, k, 111)
+    assert st.due[k] == 0 && review_count(st) == 0
+    // A miss on the way starts over.
+    btn_miss(mut st, k, 120)
+    assert st.due[k] == 121 && st.stage[k] == 0 && st.misses[k] == 2
+}
+
+test "slots of different buttons never collide" {
+    assert btn_slot(SYS_144, HAND_LEFT, DIR_CLOSE, 39) == BTN_SLOTS - 1
+    assert btn_slot(SYS_142, HAND_LEFT, DIR_OPEN, 0) != btn_slot(SYS_142, HAND_RIGHT, DIR_CLOSE, 0)
+}
+
+test "button records survive a save and a load" {
+    provide { std.sys.MemFs } {
+        let st = BtnStats.empty()
+        btn_miss(mut st, 7, 50)
+        btn_hit(mut st, 9, 50)
+        assert save_buttons_to("/cfg/BandoneonStudio", st)
+        let back = load_buttons_from("/cfg/BandoneonStudio")
+        assert back.misses[7] == 1 && back.due[7] == 51 && back.hits[9] == 1
+    }
+}

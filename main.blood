@@ -98,6 +98,7 @@ pub enum Msg {
     PcKeys
     PcHand
     System(u64)
+    ScaleFamily(u64)
 }
 
 pub struct State {
@@ -808,7 +809,21 @@ fn exercises_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.S
         }
         v.row("r2", ui.Box { gap: 12.0, align: .Center }) { mut v =>
             row_label(mut v, t(s.p.lang, "Escala"), small)
-            segs(mut v, "kind", tl(s.p.lang, SCALE_KINDS), s.p.scale_kind, look) { i => Msg.ScaleKind(i) }
+            segs(mut v, "fam", tl(s.p.lang, SCALE_FAMILIES), SCALE_FAMILY_OF[s.p.scale_kind % SCALE_KINDS.len()], look) { i => Msg.ScaleFamily(i) }
+        }
+        v.row("r2b", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            row_label(mut v, "", small)
+            let ks = scales_in(SCALE_FAMILY_OF[s.p.scale_kind % SCALE_KINDS.len()])
+            let names: Vec<str> = []
+            let at: u64 = 0
+            for j in 0..ks.len() {
+                names.push(t(s.p.lang, SCALE_KINDS[ks[j]].clone()))
+                if ks[j] == s.p.scale_kind {
+                    at = j
+                }
+            }
+            let kinds = ks.clone()
+            segs(mut v, "kind", names, at, look) { i => Msg.ScaleKind(kinds[i]) }
         }
         v.row("r3", ui.Box { gap: 12.0, align: .Center }) { mut v =>
             row_label(mut v, t(s.p.lang, "Mano"), small)
@@ -1860,6 +1875,13 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
         .ScaleRoot(i) => {
             s.p.scale_root = i
             load_exercise(mut s)
+        }
+        .ScaleFamily(f) => {
+            let ks = scales_in(f % SCALE_FAMILIES.len())
+            if ks.len() > 0 {
+                s.p.scale_kind = ks[0]
+                load_exercise(mut s)
+            }
         }
         .ScaleKind(i) => {
             s.p.scale_kind = i

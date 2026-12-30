@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSV = os.path.join(ROOT, 'i18n', 'strings.tsv')
 LANGS = ['es', 'en', 'fr', 'de', 'zh', 'ja']
 LIT = re.compile(r'"((?:[^"\\]|\\.)*)"')
-CONSTS = ['LABEL_NAMES', 'SYSTEM_NAMES', 'PRACTICE_NAMES', 'SCALE_KINDS', 'BELLOWS_CHOICES', 'ACCOMP_NAMES',
+CONSTS = ['LABEL_NAMES', 'SYSTEM_NAMES', 'SCALE_FAMILIES', 'PRACTICE_NAMES', 'SCALE_KINDS', 'BELLOWS_CHOICES', 'ACCOMP_NAMES',
           'QUIZ_KINDS', 'QUIZ_LEVELS', 'HARMONY_MODES', 'FUNCTION_NAMES', 'STUDY_ORDER', 'TIPS']
 
 def read(name):
