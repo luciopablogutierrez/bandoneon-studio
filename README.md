@@ -75,6 +75,10 @@ For the engraved score, also run `powershell -ExecutionPolicy Bypass -File tools
 
 `tools\package.ps1` builds the portable zip in `dist\`.
 
+### On macOS
+
+`audio_mac.c` is the macOS side of the native code (sound and microphone through AudioQueue, the system's Open dialog); the synth, the recorded sound and the engraver are shared with Windows in `bando_core.h`. On a Mac with Apple Silicon and macOS 15 or later, with Xcode's command line tools, git, cmake and Blood 0.0.26, run `sh tools/package_mac.sh`: it builds Verovio and lunasvg, the program, `Bandoneon Studio.app` and `dist/BandoneonStudio-macOS-arm64.dmg`. The workflow `.github/workflows/macos.yml` does the same on a GitHub Mac and attaches the disk image to each release. The app is not signed with an Apple developer certificate, so the first time macOS will refuse to open it: go to **System Settings > Privacy & Security** and click **Open Anyway**. Dropping a score on the window works only on Windows for now.
+
 ## Code map
 
 | File | What it holds |
@@ -87,9 +91,9 @@ For the engraved score, also run `powershell -ExecutionPolicy Bypass -File tools
 | `progress.blood` | The practice log: minutes per day, streak, hardest bar. |
 | `pitch.blood` | Pitch detection for the microphone (YIN) and chord notes (Goertzel on harmonics 3 to 6). |
 | `i18n.blood`, `i18n_data.blood` | The six languages: `t`, `tf` and `tl` look each Spanish text up in the catalog. `i18n_data.blood` is generated: edit `i18n/strings.tsv` and run `python tools/i18n.py build` (`extract` adds new texts from the code first). |
+| `bando_core.h`, `audio_win.c`, `audio_mac.c` | Native code through ffi: the shared synth, SoundFont player, click and engraver loader, plus the Windows and macOS sound devices, microphone, clock and Open dialog. |
 | `engrave.blood`, `score_engine/bandoscore.cpp` | The engraved score: Verovio lays out the pages, lunasvg turns them into pixels, and the app tracks which page and bar to show. `tools/build_score_engine.ps1` builds `bandoscore.dll` and `verovio.dll`. |
 | `main.blood` | The interface. |
-| `audio_win.c` | Reed synth, metronome click, microphone input, the open-file dialog, dropped files and the date. |
 
 ## Credits
 
