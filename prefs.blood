@@ -41,6 +41,8 @@ pub struct Prefs {
     a4: u64 = 0
     // Interface language, LANG_* in i18n.blood: Spanish by default.
     lang: u64 = 0
+    // 0: the recorded bandoneon when it is there, 1: the reed synth.
+    sound: u64 = 0
 }
 
 pub const LABEL_NAMES: [str; 4] = ["Nota", "Nota y octava", "Número del botón", "Nada, para memorizar"]
@@ -81,6 +83,7 @@ pub fn sanitize(p: Prefs) -> Prefs {
         total_min: p.total_min
         sec_acc: p.sec_acc % 60
         lang: p.lang % LANG_NAMES.len()
+        sound: p.sound % 2
         a4: p.a4 % 2
     }
 }

@@ -26,6 +26,9 @@ if ($crt) { Copy-Item $crt.FullName $app } else { Write-Warning 'vcruntime140.dl
 # The C++ runtime of the score engraver (bandoscore.dll and verovio.dll).
 if ($crt) { foreach ($dll in 'vcruntime140_1.dll', 'msvcp140.dll') { Copy-Item (Join-Path $crt.DirectoryName $dll) $app } }
 
+# The recorded bandoneon (Jorg Bleymehl's SoundFont); without it the reed synth plays.
+if (Test-Path (Join-Path $root 'sound')) { Copy-Item (Join-Path $root 'sound') $app -Recurse }
+
 # The score engraver: Verovio (LGPL-3.0, a separate DLL) and lunasvg (MIT, inside bandoscore.dll).
 # Build it once with tools\build_score_engine.ps1; without it the Score tab uses the simple staff.
 if (Test-Path (Join-Path $root 'bandoscore.dll')) {

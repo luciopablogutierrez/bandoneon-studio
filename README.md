@@ -94,6 +94,7 @@ For the engraved score, also run `powershell -ExecutionPolicy Bypass -File tools
 ## Credits
 
 - Button positions from the keyboard grids of [nicokaiser/bandoneon](https://github.com/nicokaiser/bandoneon) (MIT); the notes of all 71 buttons match nicokaiser, the chart by Omar Caccia and *Teclado Bando*.
+- The recorded sound is the SoundFont "Bandoneon version 2" by Jörg Bleymehl (2016, a 1930 ELA bandoneon), played with [TinySoundFont](https://github.com/schellingb/TinySoundFont) (MIT); the button next to the language switches to the reed synth.
 - The score is engraved by [Verovio](https://github.com/rism-digital/verovio) (LGPL-3.0, shipped as a separate `verovio.dll`) and rasterised by [lunasvg](https://github.com/sammycage/lunasvg) (MIT).
 - Historical numbering, fingering and chord positions from *Teclado Bando* by Mauro Segura Herrera.
 - Lesson order and pedagogy inspired by the methods of Satorre and Madrigal. Only public-domain melodies are included; tango progressions are chord changes, not the written scores.

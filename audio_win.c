@@ -18,6 +18,10 @@
 #include <commdlg.h>
 #include <shellapi.h>
 
+/* TinySoundFont (MIT, Bernhard Schelling) plays the recorded bandoneon SoundFont. */
+#define TSF_IMPLEMENTATION
+#include "vendor/tsf.h"
+
 #define RATE 44100
 #define CHUNK 441          /* 10 ms per device buffer */
 #define CHUNKS 4           /* about 40 ms of latency */
@@ -55,6 +59,36 @@ static int16_t out_chunk[CHUNKS][CHUNK];
 static CRITICAL_SECTION lock;
 static int ready = 0;
 
+/* The recorded sound: "Bandoneon version 2" by Jorg Bleymehl (2016, a 1930 ELA bandoneon),
+ * sound\bandoneon_v2.sf2 next to the exe. When it is missing, or the user picks the synth,
+ * the reed synth below plays instead. */
+static tsf *sf = NULL;
+static int sf_on = 1;
+static long sf_off[128];   /* samples left until each key is released; -1 when not held */
+static float sf_buf[CHUNK];
+
+/* The samples were recorded about 11 cents above A = 440 (measured with YIN on all 12 of
+ * them, +8 to +15 cents): pull them back to the chosen A. */
+static void sf_tune(void) {
+    if (sf) tsf_channel_set_tuning(sf, 0, (float)(12.0 * log2(a4_hz / 440.0)) - 0.11f);
+}
+
+static void sf_load(void) {
+    char path[MAX_PATH + 32];
+    DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return;
+    char *slash = strrchr(path, '\\');
+    if (!slash) return;
+    strcpy(slash + 1, "sound\\bandoneon_v2.sf2");
+    sf = tsf_load_filename(path);
+    if (!sf) return;
+    tsf_set_output(sf, TSF_MONO, RATE, 0.0f);
+    tsf_set_max_voices(sf, 24);
+    tsf_channel_set_presetindex(sf, 0, 0);
+    sf_tune();
+    for (int k = 0; k < 128; k++) sf_off[k] = -1;
+}
+
 static void make_tables(void) {
     /* A free reed is rich in harmonics with a gentle slope; the low reed is a little
      * rounder, the high reed thinner. Odd and even partials both sound. */
@@ -83,6 +117,15 @@ static float lerp_table(const float *tb, double ph) {
 
 static void mix_chunk(int16_t *out) {
     EnterCriticalSection(&lock);
+    int use_sf = sf != NULL;
+    if (use_sf) {
+        for (int k = 0; k < 128; k++) {
+            if (sf_off[k] < 0) continue;
+            sf_off[k] -= CHUNK;
+            if (sf_off[k] <= 0) { tsf_channel_note_off(sf, 0, k); sf_off[k] = -1; }
+        }
+        tsf_render_float(sf, sf_buf, CHUNK, 0);
+    }
     for (int n = 0; n < CHUNK; n++) {
         float acc = 0;
         for (int v = 0; v < VOICES; v++) {
@@ -116,6 +159,7 @@ static void mix_chunk(int16_t *out) {
             if (vo->phase2 >= 1.0) vo->phase2 -= 1.0;
             vo->age++;
         }
+        if (use_sf) acc += sf_buf[n] * 0.7f;
         acc *= master;
         /* Soft clip, so chords never crackle. */
         float y = acc / (1.0f + fabsf(acc) * 0.6f);
@@ -147,6 +191,7 @@ static int open_out(void) {
     if (ready) return 0;
     InitializeCriticalSection(&lock);
     make_tables();
+    sf_load();
     out_event = CreateEventW(NULL, FALSE, FALSE, NULL);
     if (out_event == NULL) return -1;
     WAVEFORMATEX fmt;
@@ -183,6 +228,14 @@ int bando_note(int32_t midi, int32_t ms, int32_t gain) {
     if (open_out() != 0) return -1;
     if (midi < 12 || midi > 120) return 0;
     EnterCriticalSection(&lock);
+    if (sf && sf_on) {
+        if (sf_off[midi] >= 0) tsf_channel_note_off(sf, 0, midi);
+        float vel = (float)gain / 100.0f * 0.85f;
+        tsf_channel_note_on(sf, 0, midi, vel > 1.0f ? 1.0f : vel);
+        sf_off[midi] = (long)ms * RATE / 1000;
+        LeaveCriticalSection(&lock);
+        return 0;
+    }
     int pick = -1;
     for (int v = 0; v < VOICES; v++) if (voices[v].active && voices[v].midi == midi) { pick = v; break; }
     if (pick < 0) for (int v = 0; v < VOICES; v++) if (!voices[v].active) { pick = v; break; }
@@ -215,6 +268,7 @@ int bando_stop(void) {
     if (!ready) return 0;
     EnterCriticalSection(&lock);
     for (int v = 0; v < VOICES; v++) if (voices[v].active) { voices[v].releasing = 1; voices[v].target = 0; }
+    if (sf) { tsf_channel_note_off_all(sf, 0); for (int k = 0; k < 128; k++) sf_off[k] = -1; }
     click_n = 0;
     click_pos = 0;
     LeaveCriticalSection(&lock);
@@ -243,7 +297,18 @@ int bando_click(int32_t accent) {
 int bando_tuning(int32_t hz10) {
     if (hz10 < 4000 || hz10 > 4600) return -1;
     a4_hz = hz10 / 10.0;
+    if (ready) { EnterCriticalSection(&lock); sf_tune(); LeaveCriticalSection(&lock); }
     return 0;
+}
+
+/* 1: the recorded bandoneon, 0: the reed synth. Returns 1 when the recording is available. */
+int32_t bando_sound(int32_t recorded) {
+    if (open_out() != 0) return 0;
+    EnterCriticalSection(&lock);
+    if (sf && !recorded) { tsf_channel_note_off_all(sf, 0); for (int k = 0; k < 128; k++) sf_off[k] = -1; }
+    sf_on = recorded != 0;
+    LeaveCriticalSection(&lock);
+    return sf != NULL;
 }
 
 /* Master volume in percent (0..100). */

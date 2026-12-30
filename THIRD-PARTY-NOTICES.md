@@ -7,6 +7,7 @@ Bandoneón Studio is MIT-licensed (see [LICENSE](LICENSE)). This file lists ever
 - **Blood** (compiler, standard library and the `pkg/ui` interface library), MIT License, Copyright (c) 2026 Anomaly, https://github.com/anomalyco/blood. The runtime and libraries are compiled into `bandoneon-studio.exe`. Blood's license and its own third-party notices (Unicode License V3 and others) are in [licenses/blood/](licenses/blood/).
 - **Verovio** 6.5.0, the music engraving library that draws the score in the Score tab, GNU Lesser General Public License v3.0 or later, Copyright (c) the Verovio contributors (RISM Digital Center), https://github.com/rism-digital/verovio. It ships unmodified as a separate `verovio.dll` that the program loads at run time, so you can replace it with your own build; `tools/build_score_engine.ps1` shows how it is built. Its licenses are in [licenses/verovio/](licenses/verovio/). Verovio's resource files (`score/data`) and its music fonts come with it: Leipzig (Copyright (c) 2014 Etienne Darbellay, Jean-François Marti and Laurent Pugin; `score/Leipzig.ttf`, license in `licenses/verovio/Leipzig-OFL.txt`) and Bravura (Copyright (c) Steinberg Media Technologies GmbH), both under the SIL Open Font License 1.1.
 - **lunasvg** 3.5.0 and **plutovg**, which turn Verovio's pages into pixels, MIT License, Copyright (c) 2020-2025 Samuel Ugochukwu, https://github.com/sammycage/lunasvg. They are compiled into `bandoscore.dll` together with our own bridge code (`score_engine/bandoscore.cpp`). Licenses in [licenses/lunasvg/](licenses/lunasvg/).
+- **TinySoundFont**, which plays the recorded bandoneon, MIT License, Copyright (C) 2017-2023 Bernhard Schelling (based on SFZero, Copyright (C) 2012 Steve Folta), https://github.com/schellingb/TinySoundFont. It is compiled into the exe from `vendor/tsf.h`. License in [licenses/tinysoundfont/](licenses/tinysoundfont/).
 - **Microsoft Visual C++ runtime** (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, in the portable zip only), redistributed app-locally as the Visual Studio redistributable terms allow. Copyright Microsoft Corporation.
 
 ## Scores
@@ -22,6 +23,10 @@ Bandoneón Studio is MIT-licensed (see [LICENSE](LICENSE)). This file lists ever
 - **Notes of every button:** the 71 buttons of the 142 match in three sources: nicokaiser/bandoneon, the 142 keyboard chart by Omar Caccia (https://www.omarcaccia.com/) and *Teclado Bando* by Mauro Segura Herrera.
 - **Historical button numbers, C major fingering and recommended chord positions:** from *Teclado Bando* by Mauro Segura Herrera. One chart (F# minor) was corrected where it shows B instead of A.
 - **Lesson order and teaching approach:** inspired by the methods of Satorre (*El bandoneón intuitivo*) and Marcos Madrigal (*Método de bandoneón*, 2002), and by *Armonía, escalas, estudio*. No text, figures or scores from these books are reproduced; the tips are written in our own words.
+
+## Sounds
+
+- **Recorded bandoneon:** `sound/bandoneon_v2.sf2`, the SoundFont "Bandoneon version 2" by Jörg Bleymehl (2016), played on a 1930 ELA bandoneon, www.joergbleymehl.de. The copy comes from the MIT-licensed repository https://github.com/jebentancour/Bandonberry, unchanged. Its own license, quoted from the file: "You may use bandoneon_v2 without restriction for your own music creation, private or commercial. This SoundFont bank is provided to the community free of charge. Please feel free to use it in your software projects." We are asking the author to confirm that he is happy for it to be shipped with this app; if he asks us to, we will remove it.
 
 ## Fonts and images
 

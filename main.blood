@@ -1,7 +1,7 @@
 namespace bando
 
 /// The version shown in About; keep it equal to package.blood's and to the release tag.
-const APP_VERSION: str = "1.2.0"
+const APP_VERSION: str = "1.3.0"
 
 const TAB_KEYS: u64 = 0
 const TAB_SCORE: u64 = 1
@@ -31,6 +31,7 @@ extern service Bando {
     fn mic_level() -> i32 = "bando_mic_level"
     fn today() -> i32 = "bando_today"
     fn tuning(hz10: i32) -> i32 = "bando_tuning"
+    fn sound(recorded: i32) -> i32 = "bando_sound"
     fn take_drop(mut out: [u8]) -> i32 = "bando_take_drop"
     fn eng_load(data: [u8], zip: i32) -> i32 = "bando_eng_load"
     fn eng_first(page: i32) -> i32 = "bando_eng_first"
@@ -91,6 +92,7 @@ pub enum Msg {
     DrillBar(u64)
     Tuning
     Lang
+    Sound
     Dropped
     OpenRecent(u64)
 }
@@ -122,6 +124,8 @@ pub struct State {
     // The engraved score (Verovio, see score_engine/): pages, the first measure of each page
     // (plus the total at the end), the page on screen, its image and size in points, and its
     // measures, 7 numbers each (measure, x0, y0, x1, y1, first note x, last note x) in pixels.
+    // The recorded bandoneon (sound/bandoneon_v2.sf2) was found.
+    sf_ok: bool = false
     eng_pages: u64 = 0
     eng_first: Vec<u64> = []
     eng_page: u64 = 0
@@ -506,6 +510,9 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.space()
             v.key(.F { n: 12 }, ui.Mods {}, Msg.Dropped)
             v.button_styled("lang", LANG_NAMES[s.p.lang % LANG_NAMES.len()].clone(), btn_quiet, Msg.Lang)
+            if s.sf_ok {
+                v.button_styled("snd", t(s.p.lang, if s.p.sound == 0 { "Sonido grabado" } else { "Sonido sintético" }), btn_quiet, Msg.Sound)
+            }
             v.button_styled("tune", t(s.p.lang, if s.p.a4 == 1 { "La 442" } else { "La 440" }), btn_quiet, Msg.Tuning)
             v.button_styled("naming", t(s.p.lang, if s.p.naming == NAMING_SOLFEGE { "Do Re Mi" } else { "C D E" }), btn_quiet, Msg.Naming)
             v.button_styled("vd", "−", btn_quiet, Msg.VolDown)
@@ -1828,6 +1835,10 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
             }
         }
         .Lang => s.p.lang = (s.p.lang + 1) % LANG_NAMES.len()
+        .Sound => {
+            s.p.sound = 1 - s.p.sound
+            let _ = Bando.sound(if s.p.sound == 0 { 1 } else { 0 })
+        }
         .Tuning => {
             s.p.a4 = 1 - s.p.a4
             let _ = Bando.tuning(if s.p.a4 == 1 { 4420 } else { 4400 })
@@ -1911,6 +1922,7 @@ pub fn main() -> u8 {
             provide { Bando } {
                 let _ = Bando.volume(first.p.volume.to_i32())
                 let _ = Bando.tuning(if first.p.a4 == 1 { 4420 } else { 4400 })
+                first.sf_ok = Bando.sound(if first.p.sound == 0 { 1 } else { 0 }) == 1
                 let d = Bando.today()
                 first.today = if d > 0 { d.to_u64() } else { 0 }
                 let args = std.os.args()
