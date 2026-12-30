@@ -9,25 +9,37 @@ pub const HAND_LEFT: u64 = 1
 pub const DIR_OPEN: u64 = 0
 pub const DIR_CLOSE: u64 = 1
 pub const NONE: u64 = 999
+/// Keyboard systems: the Argentine 142 (Rheinische) and the German 144 (Einheitsbandonion).
+pub const SYS_142: u64 = 0
+pub const SYS_144: u64 = 1
+pub const SYSTEM_NAMES: [str; 2] = ["142 voces (rioplatense)", "144 voces (Einheitsbandonion)"]
 
-pub fn key_count(hand: u64) -> u64 {
-    if hand == HAND_RIGHT { RIGHT_KEYS.len() } else { LEFT_KEYS.len() }
+pub fn key_count(sys: u64, hand: u64) -> u64 {
+    if sys == SYS_144 {
+        if hand == HAND_RIGHT { RIGHT_KEYS_144.len() } else { LEFT_KEYS_144.len() }
+    } else {
+        if hand == HAND_RIGHT { RIGHT_KEYS.len() } else { LEFT_KEYS.len() }
+    }
 }
 
-pub fn key_of(hand: u64, i: u64) -> Key {
-    if hand == HAND_RIGHT { RIGHT_KEYS[i] } else { LEFT_KEYS[i] }
+pub fn key_of(sys: u64, hand: u64, i: u64) -> Key {
+    if sys == SYS_144 {
+        if hand == HAND_RIGHT { RIGHT_KEYS_144[i] } else { LEFT_KEYS_144[i] }
+    } else {
+        if hand == HAND_RIGHT { RIGHT_KEYS[i] } else { LEFT_KEYS[i] }
+    }
 }
 
 /// The note button `i` sounds in direction `dir`.
-pub fn key_note(hand: u64, i: u64, dir: u64) -> u64 {
-    let k = key_of(hand, i)
+pub fn key_note(sys: u64, hand: u64, i: u64, dir: u64) -> u64 {
+    let k = key_of(sys, hand, i)
     if dir == DIR_CLOSE { k.close } else { k.open }
 }
 
 /// The first button of `hand` that sounds `midi` in `dir`, or NONE.
-pub fn find_key(hand: u64, dir: u64, midi: u64) -> u64 {
-    for i in 0..key_count(hand) {
-        if key_note(hand, i, dir) == midi {
+pub fn find_key(sys: u64, hand: u64, dir: u64, midi: u64) -> u64 {
+    for i in 0..key_count(sys, hand) {
+        if key_note(sys, hand, i, dir) == midi {
             return i
         }
     }
@@ -36,44 +48,44 @@ pub fn find_key(hand: u64, dir: u64, midi: u64) -> u64 {
 
 /// The hand and button for `midi` in `dir`, trying `hand` first and then the other hand.
 /// Packs hand * 1000 + button; NONE when neither hand has it in that direction.
-pub fn find_any(hand: u64, dir: u64, midi: u64) -> u64 {
-    let k = find_key(hand, dir, midi)
+pub fn find_any(sys: u64, hand: u64, dir: u64, midi: u64) -> u64 {
+    let k = find_key(sys, hand, dir, midi)
     if k != NONE {
         return hand * 1000 + k
     }
     let other = 1 - hand
-    let j = find_key(other, dir, midi)
+    let j = find_key(sys, other, dir, midi)
     if j != NONE { other * 1000 + j } else { NONE }
 }
 
-pub fn chart_w(hand: u64) -> f32 {
+pub fn chart_w(sys: u64, hand: u64) -> f32 {
     if hand == HAND_RIGHT { RIGHT_W } else { LEFT_W }
 }
 
-pub fn chart_h(hand: u64) -> f32 {
+pub fn chart_h(sys: u64, hand: u64) -> f32 {
     if hand == HAND_RIGHT { RIGHT_H } else { LEFT_H }
 }
 
 /// Lowest and highest notes a hand has in either direction.
-pub fn hand_low(hand: u64) -> u64 {
+pub fn hand_low(sys: u64, hand: u64) -> u64 {
     let lo: u64 = 200
-    for i in 0..key_count(hand) {
-        lo = std.num.min(lo, std.num.min(key_note(hand, i, DIR_OPEN), key_note(hand, i, DIR_CLOSE)))
+    for i in 0..key_count(sys, hand) {
+        lo = std.num.min(lo, std.num.min(key_note(sys, hand, i, DIR_OPEN), key_note(sys, hand, i, DIR_CLOSE)))
     }
     lo
 }
 
-pub fn hand_high(hand: u64) -> u64 {
+pub fn hand_high(sys: u64, hand: u64) -> u64 {
     let hi: u64 = 0
-    for i in 0..key_count(hand) {
-        hi = std.num.max(hi, std.num.max(key_note(hand, i, DIR_OPEN), key_note(hand, i, DIR_CLOSE)))
+    for i in 0..key_count(sys, hand) {
+        hi = std.num.max(hi, std.num.max(key_note(sys, hand, i, DIR_OPEN), key_note(sys, hand, i, DIR_CLOSE)))
     }
     hi
 }
 
 /// Buttons that sound the same note opening and closing (handy pivots for changing bellows).
-pub fn same_both_ways(hand: u64, i: u64) -> bool {
-    key_note(hand, i, DIR_OPEN) == key_note(hand, i, DIR_CLOSE)
+pub fn same_both_ways(sys: u64, hand: u64, i: u64) -> bool {
+    key_note(sys, hand, i, DIR_OPEN) == key_note(sys, hand, i, DIR_CLOSE)
 }
 
 /// The computer keyboard, row by row, as it is used to play one hand: 38 keys, letters and
@@ -90,14 +102,14 @@ const PC_SHIFT: [f32; 4] = [0.0, 0.5, 0.75, 1.25]
 /// Which button of `hand` each computer key plays: the keyboard rows are laid over the hand's
 /// chart and each key takes the nearest free button, closest pairs first, so neighbouring keys
 /// play neighbouring buttons. One entry per key, PC_ROWS in order; NONE for keys left over.
-pub fn pc_map(hand: u64) -> Vec<u64> {
-    let n = key_count(hand)
+pub fn pc_map(sys: u64, hand: u64) -> Vec<u64> {
+    let n = key_count(sys, hand)
     let lo_x: f32 = 100000.0
     let hi_x: f32 = 0.0
     let lo_y: f32 = 100000.0
     let hi_y: f32 = 0.0
     for i in 0..n {
-        let k = key_of(hand, i)
+        let k = key_of(sys, hand, i)
         lo_x = std.num.min(lo_x, k.x)
         hi_x = std.num.max(hi_x, k.x)
         lo_y = std.num.min(lo_y, k.y)
@@ -126,7 +138,7 @@ pub fn pc_map(hand: u64) -> Vec<u64> {
                 if used[i] {
                     continue
                 }
-                let k = key_of(hand, i)
+                let k = key_of(sys, hand, i)
                 let d = (k.x - kx[j]) * (k.x - kx[j]) + (k.y - ky[j]) * (k.y - ky[j])
                 if d < best {
                     best = d
@@ -147,8 +159,8 @@ pub fn pc_map(hand: u64) -> Vec<u64> {
         rounds += 1
         for a in 0..keys {
             for b in (a + 1)..keys {
-                let now = pc_cost(hand, map[a], kx[a], ky[a]) + pc_cost(hand, map[b], kx[b], ky[b])
-                let swapped = pc_cost(hand, map[b], kx[a], ky[a]) + pc_cost(hand, map[a], kx[b], ky[b])
+                let now = pc_cost(sys, hand, map[a], kx[a], ky[a]) + pc_cost(sys, hand, map[b], kx[b], ky[b])
+                let swapped = pc_cost(sys, hand, map[b], kx[a], ky[a]) + pc_cost(sys, hand, map[a], kx[b], ky[b])
                 if swapped + 0.01 < now {
                     let t = map[a]
                     map[a] = map[b]
@@ -161,11 +173,11 @@ pub fn pc_map(hand: u64) -> Vec<u64> {
     map
 }
 
-fn pc_cost(hand: u64, button: u64, x: f32, y: f32) -> f32 {
+fn pc_cost(sys: u64, hand: u64, button: u64, x: f32, y: f32) -> f32 {
     if button == NONE {
         return 0.0
     }
-    let k = key_of(hand, button)
+    let k = key_of(sys, hand, button)
     (k.x - x) * (k.x - x) + (k.y - y) * (k.y - y)
 }
 
@@ -185,9 +197,9 @@ pub fn pc_key_for(map: [u64], i: u64) -> str {
 
 test "every right-hand button gets a computer key, and no key plays two buttons" {
     for h in 0..2u64 {
-        let map = pc_map(h)
+        let map = pc_map(SYS_142, h)
         assert map.len() == 38
-        let seen: Vec<bool> = Vec.filled(key_count(h), false)
+        let seen: Vec<bool> = Vec.filled(key_count(SYS_142, h), false)
         let given: u64 = 0
         for b in map {
             if b != NONE {
@@ -196,50 +208,74 @@ test "every right-hand button gets a computer key, and no key plays two buttons"
                 given += 1
             }
         }
-        assert given == key_count(h)
+        assert given == key_count(SYS_142, h)
     }
-    assert pc_key_for(pc_map(HAND_RIGHT), pc_map(HAND_RIGHT)[0]) == "1"
+    assert pc_key_for(pc_map(SYS_142, HAND_RIGHT), pc_map(SYS_142, HAND_RIGHT)[0]) == "1"
 }
 
 test "142 voices" {
-    assert key_count(HAND_RIGHT) == 38
-    assert key_count(HAND_LEFT) == 33
-    assert (key_count(HAND_RIGHT) + key_count(HAND_LEFT)) * 2 == 142
+    assert key_count(SYS_142, HAND_RIGHT) == 38
+    assert key_count(SYS_142, HAND_LEFT) == 33
+    assert (key_count(SYS_142, HAND_RIGHT) + key_count(SYS_142, HAND_LEFT)) * 2 == 142
 }
 
 test "ranges of each hand" {
     // Right hand: A3 to B6; left hand: C2 to B4.
-    assert hand_low(HAND_RIGHT) == 57
-    assert hand_high(HAND_RIGHT) == 95
-    assert hand_low(HAND_LEFT) == 36
-    assert hand_high(HAND_LEFT) == 71
+    assert hand_low(SYS_142, HAND_RIGHT) == 57
+    assert hand_high(SYS_142, HAND_RIGHT) == 95
+    assert hand_low(SYS_142, HAND_LEFT) == 36
+    assert hand_high(SYS_142, HAND_LEFT) == 71
 }
 
 test "the right hand is chromatic over its range except B-flat 6" {
     for m in 57..96u64 {
-        let has = find_key(HAND_RIGHT, DIR_OPEN, m) != NONE || find_key(HAND_RIGHT, DIR_CLOSE, m) != NONE
+        let has = find_key(SYS_142, HAND_RIGHT, DIR_OPEN, m) != NONE || find_key(SYS_142, HAND_RIGHT, DIR_CLOSE, m) != NONE
         assert has == (m != 94)
     }
 }
 
 test "well-known buttons" {
     // The lowest right-hand buttons: A and A-sharp 3, the same both ways.
-    let a = find_key(HAND_RIGHT, DIR_OPEN, 57)
-    assert a != NONE && same_both_ways(HAND_RIGHT, a)
+    let a = find_key(SYS_142, HAND_RIGHT, DIR_OPEN, 57)
+    assert a != NONE && same_both_ways(SYS_142, HAND_RIGHT, a)
     // Middle C on the left hand opening is B3 closing.
-    let c = find_key(HAND_LEFT, DIR_OPEN, 60)
+    let c = find_key(SYS_142, HAND_LEFT, DIR_OPEN, 60)
     assert c != NONE
-    assert key_note(HAND_LEFT, c, DIR_CLOSE) == 59
-    assert find_any(HAND_RIGHT, DIR_OPEN, 40) == 1000 + find_key(HAND_LEFT, DIR_OPEN, 40)
-    assert find_any(HAND_RIGHT, DIR_OPEN, 10) == NONE
+    assert key_note(SYS_142, HAND_LEFT, c, DIR_CLOSE) == 59
+    assert find_any(SYS_142, HAND_RIGHT, DIR_OPEN, 40) == 1000 + find_key(SYS_142, HAND_LEFT, DIR_OPEN, 40)
+    assert find_any(SYS_142, HAND_RIGHT, DIR_OPEN, 10) == NONE
 }
 
 test "buttons do not overlap" {
     for h in 0..2u64 {
-        for i in 0..key_count(h) {
-            for j in (i + 1)..key_count(h) {
-                let dx = key_of(h, i).x - key_of(h, j).x
-                let dy = key_of(h, i).y - key_of(h, j).y
+        for i in 0..key_count(SYS_142, h) {
+            for j in (i + 1)..key_count(SYS_142, h) {
+                let dx = key_of(SYS_142, h, i).x - key_of(SYS_142, h, j).x
+                let dy = key_of(SYS_142, h, i).y - key_of(SYS_142, h, j).y
+                assert dx * dx + dy * dy >= 46.0 * 46.0
+            }
+        }
+    }
+}
+
+test "144 voices: the Einheitsbandonion" {
+    assert key_count(SYS_144, HAND_RIGHT) == 37
+    assert key_count(SYS_144, HAND_LEFT) == 35
+    assert (key_count(SYS_144, HAND_RIGHT) + key_count(SYS_144, HAND_LEFT)) * 2 == 144
+    // Ranges as de.wikipedia gives them: right G3 to A6, left C2 to A#4 ("g bis a3, C bis b1").
+    assert hand_low(SYS_144, HAND_RIGHT) == 55
+    assert hand_high(SYS_144, HAND_RIGHT) == 93
+    assert hand_low(SYS_144, HAND_LEFT) == 36
+    assert hand_high(SYS_144, HAND_LEFT) == 70
+    // The 144 has G3 on the right (the 142 does not) and no B4 on the left.
+    assert find_key(SYS_144, HAND_RIGHT, DIR_OPEN, 55) != NONE
+    assert find_key(SYS_142, HAND_RIGHT, DIR_OPEN, 55) == NONE
+    assert find_key(SYS_144, HAND_LEFT, DIR_OPEN, 71) == NONE && find_key(SYS_144, HAND_LEFT, DIR_CLOSE, 71) == NONE
+    for h in 0..2u64 {
+        for i in 0..key_count(SYS_144, h) {
+            for j in (i + 1)..key_count(SYS_144, h) {
+                let dx = key_of(SYS_144, h, i).x - key_of(SYS_144, h, j).x
+                let dy = key_of(SYS_144, h, i).y - key_of(SYS_144, h, j).y
                 assert dx * dx + dy * dy >= 46.0 * 46.0
             }
         }

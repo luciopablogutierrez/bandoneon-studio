@@ -133,10 +133,10 @@ pub fn build_timeline(part: XPart, default_bpm: f64) -> Timeline {
 }
 
 /// Notes of bar `b` that the keyboard cannot play with the bellows going `dir`.
-pub fn missing_in(tl: Timeline, b: u64, dir: u64) -> u64 {
+pub fn missing_in(sys: u64, tl: Timeline, b: u64, dir: u64) -> u64 {
     let miss: u64 = 0
     for e in tl.evs {
-        if e.bar == b && find_any(e.hand, dir, e.midi) == NONE {
+        if e.bar == b && find_any(sys, e.hand, dir, e.midi) == NONE {
             miss += 1
         }
     }
@@ -145,10 +145,10 @@ pub fn missing_in(tl: Timeline, b: u64, dir: u64) -> u64 {
 
 /// Notes of bar `b` played on the other hand than the score asks, because their hand
 /// lacks them in `dir`.
-pub fn swapped_in(tl: Timeline, b: u64, dir: u64) -> u64 {
+pub fn swapped_in(sys: u64, tl: Timeline, b: u64, dir: u64) -> u64 {
     let n: u64 = 0
     for e in tl.evs {
-        if e.bar == b && find_key(e.hand, dir, e.midi) == NONE {
+        if e.bar == b && find_key(sys, e.hand, dir, e.midi) == NONE {
             n += 1
         }
     }
@@ -159,7 +159,7 @@ pub fn swapped_in(tl: Timeline, b: u64, dir: u64) -> u64 {
 /// that can play the bar (fewest missing notes, then fewest hand swaps), keeping the current
 /// direction on ties and turning the bellows after four bars in one direction, when the next
 /// bar allows it, so the bellows never runs out.
-pub fn suggest_dirs(tl: Timeline, part: XPart) -> Vec<u64> {
+pub fn suggest_dirs(sys: u64, tl: Timeline, part: XPart) -> Vec<u64> {
     let out: Vec<u64> = []
     let cur = DIR_OPEN
     let run: u64 = 0
@@ -180,9 +180,9 @@ pub fn suggest_dirs(tl: Timeline, part: XPart) -> Vec<u64> {
                 choice = DIR_CLOSE
             }
         } else {
-            let cost_cur = missing_in(tl, b, cur) * 100 + swapped_in(tl, b, cur)
+            let cost_cur = missing_in(sys, tl, b, cur) * 100 + swapped_in(sys, tl, b, cur)
             let other = 1 - cur
-            let cost_other = missing_in(tl, b, other) * 100 + swapped_in(tl, b, other)
+            let cost_other = missing_in(sys, tl, b, other) * 100 + swapped_in(sys, tl, b, other)
             if cost_other < cost_cur || (cost_other == cost_cur && run >= 4) {
                 choice = other
             }
@@ -291,9 +291,9 @@ test "a timeline in seconds" {
     assert tl.total() == 2.0
     let low = tl.evs[0].midi == 45 || tl.evs[1].midi == 45
     assert low
-    let dirs = suggest_dirs(tl, p)
+    let dirs = suggest_dirs(SYS_142, tl, p)
     assert dirs.len() == 1
-    assert missing_in(tl, 0, dirs[0]) == 0
+    assert missing_in(SYS_142, tl, 0, dirs[0]) == 0
 }
 
 test "exercise timelines and chords" {

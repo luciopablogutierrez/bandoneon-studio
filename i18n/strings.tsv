@@ -25,15 +25,17 @@ No hay más cambios de fuelle.	No more bellows changes.	Plus de changement de so
 Tocá el botón de color o la barra espaciadora para cambiar de dirección.	Tap the colored button or press the space bar to change direction.	Touche le bouton coloré ou la barre d’espace pour changer de sens.	Tipp den farbigen Knopf an oder drück die Leertaste, um die Richtung zu wechseln.	点击彩色按钮或按空格键切换方向。	色のボタンかスペースキーで向きを切り替えましょう。
 Octavas	Octaves	Octaves	Oktaven	八度	オクターブ
 Mano izquierda	Left hand	Main gauche	Linke Hand	左手	左手
-33 botones, bajos y acordes	33 buttons, basses and chords	33 boutons, basses et accords	33 Knöpfe, Bässe und Akkorde	33个按键，低音与和弦	33ボタン、ベースと和音
+{0} botones, bajos y acordes	{0} buttons, basses and chords	{0} boutons, basses et accords	{0} Knöpfe, Bässe und Akkorde	{0}个按键，低音与和弦	{0}ボタン、ベースと和音
 Mano derecha	Right hand	Main droite	Rechte Hand	右手	右手
-38 botones, la melodía	38 buttons, the melody	38 boutons, la mélodie	38 Knöpfe, die Melodie	38个按键，旋律	38ボタン、メロディー
+{0} botones, la melodía	{0} buttons, the melody	{0} boutons, la mélodie	{0} Knöpfe, die Melodie	{0}个按键，旋律	{0}ボタン、メロディー
 Explorá el teclado	Explore the keyboard	Explore le clavier	Entdecke das Manual	探索键盘	鍵盤を探ってみましょう
 Tocá un botón para escucharlo. Cambiá el fuelle y mirá cómo cambian las notas: cada botón da una nota abriendo y otra cerrando.	Tap a button to hear it. Switch the bellows and watch the notes change: each button gives one note opening and another closing.	Joue un bouton pour l'écouter. Change le soufflet et regarde les notes changer : chaque bouton donne une note en ouvrant et une autre en fermant.	Tipp einen Knopf an, um ihn zu hören. Wechsle den Balg und schau, wie sich die Töne ändern: Jeder Knopf gibt auf Zug einen Ton und auf Druck einen anderen.	点一个按键来听。换风箱方向，看看音怎么变：每个按键拉开时是一个音，合上时是另一个音。	ボタンを押すと音が聞けます。蛇腹の向きを変えて、音がどう変わるか見てみましょう。各ボタンは開きで1つ、閉じで別の音が出ます。
 En los botones	On the buttons	Sur les boutons	Auf den Knöpfen	按键上显示	ボタンの表示
 Ayudas	Helpers	Aides	Hilfen	辅助	補助
 Colores por octava	Colors by octave	Couleurs par octave	Farben nach Oktave	按八度上色	オクターブごとの色分け
 Ver también la otra dirección	Also show the other direction	Voir aussi l'autre direction	Auch die andere Richtung zeigen	同时显示另一方向	反対方向の音も表示
+Sistema	System	Système	System	系统	システム
+El 144 es el sistema alemán unificado de 1924. Las lecciones, las digitaciones y las posiciones de acordes de la app están pensadas para el 142: con el 144 se tocan las mismas notas en los botones que las tienen.	The 144 is the unified German system of 1924. The app's lessons, fingerings and chord positions are made for the 142: with the 144 you play the same notes on the buttons that have them.	Le 144 est le système allemand unifié de 1924. Les leçons, les doigtés et les positions d'accords de l'application sont conçus pour le 142 : avec le 144, on joue les mêmes notes sur les boutons qui les ont.	Das 144er ist das 1924 vereinheitlichte deutsche System. Lektionen, Fingersätze und Akkordgriffe der App sind für das 142er gedacht: Mit dem 144er spielt man dieselben Töne auf den Knöpfen, die sie haben.	144音是1924年统一的德国系统。本应用的课程、指法和和弦位置都是为142音设计的：使用144音时，在有这些音的按钮上演奏相同的音。	144音は1924年に統一されたドイツの方式です。このアプリのレッスン、運指、和音の位置は142音用です。144音では、その音を持つボタンで同じ音を弾きます。
 Teclado de la computadora	Computer keyboard	Clavier de l'ordinateur	Computertastatur	电脑键盘	パソコンのキーボード
 Toca la mano derecha	Plays the right hand	Joue la main droite	Spielt die rechte Hand	演奏右手	右手を演奏
 Toca la mano izquierda	Plays the left hand	Joue la main gauche	Spielt die linke Hand	演奏左手	左手を演奏
@@ -272,3 +274,5 @@ Nota y octava	Note and octave	Note et octave	Ton und Oktave	音名与八度	音�
 Número del botón	Button number	Numéro du bouton	Knopfnummer	按键编号	ボタン番号
 Nada, para memorizar	Nothing, to memorize	Rien, pour mémoriser	Nichts, zum Auswendiglernen	不显示，用来背记	なし（暗記用）
 Las dos manos	Both hands	Les deux mains	Beide Hände	双手	両手
+142 voces (rioplatense)	142 voices (Río de la Plata)	142 voix (rioplatense)	142 Töne (Rheinische Lage)	142音（拉普拉塔式）	142音（ラ・プラタ式）
+144 voces (Einheitsbandonion)	144 voices (Einheitsbandonion)	144 voix (Einheitsbandonion)	144 Töne (Einheitsbandonion)	144音（Einheitsbandonion）	144音（アインハイツ・バンドネオン）

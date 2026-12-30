@@ -97,6 +97,7 @@ pub enum Msg {
     OpenRecent(u64)
     PcKeys
     PcHand
+    System(u64)
 }
 
 pub struct State {
@@ -286,11 +287,11 @@ fn bars_to_turn(s: State) -> u64 {
 }
 
 fn key_label(s: State, hand: u64, i: u64, dir: u64) -> str {
-    let m = key_note(hand, i, dir)
+    let m = key_note(s.p.system, hand, i, dir)
     match s.p.labels {
         0 => note_name(s.p.naming, m)
         1 => note_full(s.p.naming, m)
-        2 => key_number(hand, i)
+        2 => key_number(s.p.system, hand, i)
         _ => ""
     }
 }
@@ -300,7 +301,7 @@ fn key_label(s: State, hand: u64, i: u64, dir: u64) -> str {
 /// What each button shows now, packed per button: 0 idle, 1 sounding, 2 to press (wait),
 /// 3 pressed right, 4 coming next, 5 wrong press, 6 quiz question.
 fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
-    let out: Vec<u64> = Vec.filled(key_count(hand), 0)
+    let out: Vec<u64> = Vec.filled(key_count(s.p.system, hand), 0)
     let n = s.tl.evs.len()
     if n > 0 && (s.playing || s.waiting || s.pos > 0.0) {
         // Sounding now: look back from the next event.
@@ -311,7 +312,7 @@ fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
             back += 1
             let e = s.tl.evs[k]
             if e.t <= s.pos + 0.001 && s.pos < e.t + e.dur && !(s.waiting && std.f64.abs(e.t - s.wait_t) < 0.02) {
-                let at = find_any(e.hand, dir, e.midi)
+                let at = find_any(s.p.system, e.hand, dir, e.midi)
                 if at != NONE && at / 1000 == hand {
                     out[at % 1000] = 1
                 }
@@ -325,7 +326,7 @@ fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
                 let e = s.tl.evs[j]
                 let bd = if e.bar < s.dirs.len() { s.dirs[e.bar] } else { dir }
                 if bd == dir {
-                    let at = find_any(e.hand, dir, e.midi)
+                    let at = find_any(s.p.system, e.hand, dir, e.midi)
                     if at != NONE && at / 1000 == hand && out[at % 1000] == 0 {
                         out[at % 1000] = 4
                     }
@@ -337,7 +338,7 @@ fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
     if s.waiting {
         for t in 0..s.targets.len() {
             let tg = s.targets[t]
-            let at = find_any(tg / 1000, dir, tg % 1000)
+            let at = find_any(s.p.system, tg / 1000, dir, tg % 1000)
             if at != NONE && at / 1000 == hand {
                 out[at % 1000] = if s.hit[t] { 3 } else { 2 }
             }
@@ -347,7 +348,7 @@ fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
         out[s.quiz_key] = 6
     }
     if s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.quiz_result == 1 && s.p.quiz_kind == 1 && hand == s.p.quiz_hand {
-        let k = find_key(hand, s.quiz_dir, s.quiz_midi)
+        let k = find_key(s.p.system, hand, s.quiz_dir, s.quiz_midi)
         if k != NONE {
             out[k] = 3
         }
@@ -396,24 +397,24 @@ fn paint_grille(mut c: ui.canvas.Ctx, w: f32, h: f32) {
 }
 
 fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
-    let w = chart_w(hand)
-    let h = chart_h(hand)
+    let w = chart_w(s.p.system, hand)
+    let h = chart_h(s.p.system, hand)
     let states = key_states(s, hand, dir)
     let dim = s.focus != NONE && s.focus != hand
     let quiz_find = s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_kind == 1 && s.quiz_key != NONE
     let quiz_name = s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_kind == 0
     // The computer keys of this hand, when the computer keyboard plays it.
     let pc_on = s.p.pc_hand == hand + 1
-    let pc: Vec<u64> = if pc_on { pc_map(hand) } else { [] }
+    let pc: Vec<u64> = if pc_on { pc_map(s.p.system, hand) } else { [] }
     let base = ui.Style { corners: .Circle, font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(ink()), border_w: 1.0, border: .Some(edge()), shadow_blur: 3.0, shadow_dy: 2.0, shadow_alpha: 0.22, animate: true }
     let small = v.style(ui.Style { font: ui.Font.sized(9.0, ui.FACE_REGULAR), color: .Some(ink2()) })
     let label_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
     let label_on = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(c(255u8, 255u8, 255u8)) })
     v.stack("kb${hand}", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
         v.canvas_static("grille${hand}", ui.Size { w: w, h: h }) { mut cv => paint_grille(mut cv, w, h) }
-        for i in 0..key_count(hand) {
-            let k = key_of(hand, i)
-            let m = key_note(hand, i, dir)
+        for i in 0..key_count(s.p.system, hand) {
+            let k = key_of(s.p.system, hand, i)
+            let m = key_note(s.p.system, hand, i, dir)
             let st = states[i]
             // In the "where is it" quiz the buttons are blank until the answer.
             let hide = (quiz_find && st != 3) || (quiz_name && hand == s.p.quiz_hand && s.quiz_result == 0)
@@ -448,10 +449,10 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
                 ""
             } else if !pc_label.is_empty() {
                 "[${pc_label}]"
-            } else if s.fingers && c_finger(hand, i, dir) > 0 {
-                "dedo ${c_finger(hand, i, dir)}"
-            } else if s.p.other_dir && !same_both_ways(hand, i) {
-                "${dir_mark(1 - dir)} ${note_name(s.p.naming, key_note(hand, i, 1 - dir))}"
+            } else if s.fingers && c_finger(s.p.system, hand, i, dir) > 0 {
+                "dedo ${c_finger(s.p.system, hand, i, dir)}"
+            } else if s.p.other_dir && !same_both_ways(s.p.system, hand, i) {
+                "${dir_mark(1 - dir)} ${note_name(s.p.naming, key_note(s.p.system, hand, i, 1 - dir))}"
             } else {
                 ""
             }
@@ -506,7 +507,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.key(.Space, ui.Mods {}, if s.p.tab == TAB_KEYS { Msg.Flip } else { Msg.Play })
         if s.p.pc_hand > 0 {
             let pc_hand = s.p.pc_hand - 1
-            let pc = pc_map(pc_hand)
+            let pc = pc_map(s.p.system, pc_hand)
             for j in 0..pc.len() {
                 if pc[j] != NONE {
                     v.key(.Char { ch: PC_CODES[j] }, ui.Mods {}, Msg.Press(pc_hand, pc[j]))
@@ -600,7 +601,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                     v.row("h", ui.Box { w: .Fixed { pt: LEFT_W }, align: .Center }) { mut v =>
                         v.text("t", t(s.p.lang, "Mano izquierda"), h2)
                         v.space()
-                        v.text("n", t(s.p.lang, "33 botones, bajos y acordes"), small)
+                        v.text("n", tf(s.p.lang, "{0} botones, bajos y acordes", ["${key_count(s.p.system, HAND_LEFT)}"]), small)
                     }
                     keyboard(mut v, s, HAND_LEFT, dir)
                 }
@@ -608,7 +609,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                     v.row("h", ui.Box { w: .Fixed { pt: RIGHT_W }, align: .Center }) { mut v =>
                         v.text("t", t(s.p.lang, "Mano derecha"), h2)
                         v.space()
-                        v.text("n", t(s.p.lang, "38 botones, la melodía"), small)
+                        v.text("n", tf(s.p.lang, "{0} botones, la melodía", ["${key_count(s.p.system, HAND_RIGHT)}"]), small)
                     }
                     keyboard(mut v, s, HAND_RIGHT, dir)
                 }
@@ -625,6 +626,13 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         row_label(mut v, t(s.p.lang, "Ayudas"), small)
                         v.button_styled("col", t(s.p.lang, "Colores por octava"), if s.p.colors { btn_on } else { btn_quiet }, Msg.Colors)
                         v.button_styled("oth", t(s.p.lang, "Ver también la otra dirección"), if s.p.other_dir { btn_on } else { btn_quiet }, Msg.OtherDir)
+                    }
+                    v.row("r0", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                        row_label(mut v, t(s.p.lang, "Sistema"), small)
+                        segs(mut v, "sys", tl(s.p.lang, SYSTEM_NAMES), s.p.system, look) { i => Msg.System(i) }
+                    }
+                    if s.p.system == SYS_144 {
+                        v.text("sys144", t(s.p.lang, "El 144 es el sistema alemán unificado de 1924. Las lecciones, las digitaciones y las posiciones de acordes de la app están pensadas para el 142: con el 144 se tocan las mismas notas en los botones que las tienen."), small)
                     }
                     v.row("r3", ui.Box { gap: 12.0, align: .Center }) { mut v =>
                         row_label(mut v, t(s.p.lang, "Teclado de la computadora"), small)
@@ -1100,7 +1108,7 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
     let miss: u64 = 0
     for b in 0..s.tl.bars.len() {
         if b < s.dirs.len() {
-            miss += missing_in(s.tl, b, s.dirs[b])
+            miss += missing_in(s.p.system, s.tl, b, s.dirs[b])
         }
     }
     if miss > 0 {
@@ -1110,10 +1118,10 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
 
 fn scale_missing(s: State) -> u64 {
     let ns = scale_notes(s.p.scale_root, s.p.scale_kind, s.p.scale_hand, s.p.scale_oct)
-    let ds = note_dirs(ns, s.p.scale_hand, s.p.scale_bellows)
+    let ds = note_dirs(s.p.system, ns, s.p.scale_hand, s.p.scale_bellows)
     let miss: u64 = 0
     for i in 0..ns.len() {
-        if find_key(s.p.scale_hand, ds[i], ns[i]) == NONE {
+        if find_key(s.p.system, s.p.scale_hand, ds[i], ns[i]) == NONE {
             miss += 1
         }
     }
@@ -1227,7 +1235,7 @@ fn begin_wait(mut s: State, t: f64) {
     let j = s.next_ev
     while j < s.tl.evs.len() && s.tl.evs[j].t < t + 0.02 {
         let e = s.tl.evs[j]
-        if practises(s, e.hand) && find_any(e.hand, dir_of_bar(s, e.bar), e.midi) != NONE {
+        if practises(s, e.hand) && find_any(s.p.system, e.hand, dir_of_bar(s, e.bar), e.midi) != NONE {
             let tg = e.hand * 1000 + e.midi
             if !s.targets.contains(tg) {
                 s.targets.push(tg)
@@ -1338,8 +1346,8 @@ fn hear(mut s: State, buf: [i16], m: u64) {
     for t in 0..s.targets.len() {
         if !s.hit[t] {
             let hand = s.targets[t] / 1000
-            let k = find_key(hand, d, s.targets[t] % 1000)
-            if k != NONE && key_note(hand, k, 1 - d) % 12 == m % 12 && key_note(hand, k, d) % 12 != m % 12 {
+            let k = find_key(s.p.system, hand, d, s.targets[t] % 1000)
+            if k != NONE && key_note(s.p.system, hand, k, 1 - d) % 12 == m % 12 && key_note(s.p.system, hand, k, d) % 12 != m % 12 {
                 mistake(mut s)
                 s.mic_hint = tf(s.p.lang, if d == DIR_OPEN { "Escuché {0}: es el botón correcto, pero con el fuelle al revés. Este compás va abriendo {1}." } else { "Escuché {0}: es el botón correcto, pero con el fuelle al revés. Este compás va cerrando {1}." }, [note_name(s.p.naming, m), dir_mark(d)])
                 return
@@ -1393,12 +1401,12 @@ fn load(mut s: State, move tl: Timeline, move dirs: Vec<u64>, move names: Vec<st
 }
 
 /// Directions per bar for an exercise with a fixed or a mixed bellows.
-fn dirs_for(tl: Timeline, hand: u64, choice: u64) -> Vec<u64> {
+fn dirs_for(sys: u64, tl: Timeline, hand: u64, choice: u64) -> Vec<u64> {
     let out: Vec<u64> = []
     let cur = DIR_OPEN
     for b in 0..tl.bars.len() {
         if choice == BELLOWS_MIXED {
-            if missing_in(tl, b, cur) > 0 && missing_in(tl, b, 1 - cur) < missing_in(tl, b, cur) {
+            if missing_in(sys, tl, b, cur) > 0 && missing_in(sys, tl, b, 1 - cur) < missing_in(sys, tl, b, cur) {
                 cur = 1 - cur
             }
             out.push(cur)
@@ -1411,7 +1419,7 @@ fn dirs_for(tl: Timeline, hand: u64, choice: u64) -> Vec<u64> {
 
 fn load_scale(mut s: State, root: u64, kind: u64, hand: u64, oct: u64, bellows: u64, bpm: f64, fingers: bool) needs { Bando } {
     let ns = scale_notes(root, kind, hand, oct)
-    let ds = note_dirs(ns, hand, bellows)
+    let ds = note_dirs(s.p.system, ns, hand, bellows)
     // One "bar" per note, so the bellows can turn on any note.
     let tl = exercise_timeline(ns, [], hand, 1, bpm)
     let names: Vec<str> = []
@@ -1431,7 +1439,7 @@ fn load_progression(mut s: State, i: u64, bpm: f64) needs { Bando } {
 }
 
 fn load_chords(mut s: State, bars: [str], bpm: f64, title: str) needs { Bando } {
-    let drill = chord_drill_bars(bars, s.p.accomp)
+    let drill = chord_drill_bars(s.p.system, bars, s.p.accomp)
     let tl = exercise_timeline(drill.steps, [], HAND_LEFT, 4, bpm)
     let names: Vec<str> = []
     for nm in drill.names {
@@ -1451,7 +1459,7 @@ fn load_lesson(mut s: State) needs { Bando } {
         load_progression(mut s, l.prog, l.bpm)
     } else {
         let tl = exercise_timeline(l.steps, l.lens, l.hand, l.beats, l.bpm)
-        let ds = if l.bar_dirs.len() == tl.bars.len() { l.bar_dirs.clone() } else { dirs_for(tl, l.hand, l.bellows) }
+        let ds = if l.bar_dirs.len() == tl.bars.len() { l.bar_dirs.clone() } else { dirs_for(s.p.system, tl, l.hand, l.bellows) }
         load(mut s, move tl, move ds, [], l.title)
         s.focus = l.hand
         s.fingers = false
@@ -1483,7 +1491,7 @@ fn load_part(mut s: State) needs { Bando } {
     }
     let part = s.score.parts[s.part].clone()
     let tl = build_timeline(part, 90.0)
-    let ds = suggest_dirs(tl, part)
+    let ds = suggest_dirs(s.p.system, tl, part)
     let names: Vec<str> = []
     for b in 0..tl.bars.len() {
         names.push("${tl.bars[b].measure + 1}")
@@ -1531,7 +1539,7 @@ fn open_file(mut s: State, path: str) needs { Bando, std.sys.Fs, std.sys.Env } {
 fn quiz_new(mut s: State) {
     s.seed = next_rand(s.seed + 1)
     let d = if s.p.quiz_level == 2 { s.seed % 2 } else { s.dir }
-    let pool = quiz_pool(s.p.quiz_hand, d, s.p.quiz_level)
+    let pool = quiz_pool(s.p.system, s.p.quiz_hand, d, s.p.quiz_level)
     if pool.len() == 0 {
         return
     }
@@ -1543,7 +1551,7 @@ fn quiz_new(mut s: State) {
     }
     s.quiz_dir = d
     s.dir = d
-    s.quiz_midi = key_note(s.p.quiz_hand, s.quiz_key, d)
+    s.quiz_midi = key_note(s.p.system, s.p.quiz_hand, s.quiz_key, d)
     s.quiz_result = 0
 }
 
@@ -1624,7 +1632,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
         }
         .Press(hand, i) => {
             let d = cur_dir(s)
-            let m = key_note(hand, i, d)
+            let m = key_note(s.p.system, hand, i, d)
             sound(m, 0.7, hand)
             s.flash = hand * 1000 + i
             s.flash_kind = 0
@@ -1640,6 +1648,17 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
             }
             s.flash_gen += 1
             cmds.after(std.time.Duration { ns: 350000000 }, Msg.Unflash(s.flash_gen))
+        }
+        .System(i) => {
+            if i != s.p.system {
+                s.p.system = i % 2
+                rewind(mut s)
+                if s.p.tab == TAB_EX {
+                    load_exercise(mut s)
+                } else if s.score.parts.len() > 0 {
+                    load_part(mut s)
+                }
+            }
         }
         .PcKeys => {
             s.p.pc_hand = (s.p.pc_hand + 1) % 3
@@ -1706,7 +1725,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
         }
         .AutoDirs => {
             if s.part < s.score.parts.len() {
-                s.dirs = suggest_dirs(s.tl, s.score.parts[s.part])
+                s.dirs = suggest_dirs(s.p.system, s.tl, s.score.parts[s.part])
             }
         }
         .Loop => {

@@ -155,7 +155,7 @@ test "cadences by key" {
             for sym in cd.bars {
                 let c = parse_chord(sym)
                 assert c.tones.len() >= 3
-                let best = std.num.min(voice_chord(c, DIR_OPEN).missing, voice_chord(c, DIR_CLOSE).missing)
+                let best = std.num.min(voice_chord(SYS_142, c, DIR_OPEN).missing, voice_chord(SYS_142, c, DIR_CLOSE).missing)
                 assert best <= 1
             }
         }

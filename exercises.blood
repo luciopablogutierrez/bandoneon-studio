@@ -48,12 +48,12 @@ pub fn scale_notes(root: u64, kind: u64, hand: u64, octaves: u64) -> Vec<u64> {
 
 /// One bellows direction per note. In the mixed choice the bellows keeps its direction
 /// until a note is missing in it.
-pub fn note_dirs(notes: [u64], hand: u64, choice: u64) -> Vec<u64> {
+pub fn note_dirs(sys: u64, notes: [u64], hand: u64, choice: u64) -> Vec<u64> {
     let out: Vec<u64> = []
     let cur = DIR_OPEN
     for m in notes {
         if choice == BELLOWS_MIXED {
-            if find_key(hand, cur, m) == NONE && find_key(hand, 1 - cur, m) != NONE {
+            if find_key(sys, hand, cur, m) == NONE && find_key(sys, hand, 1 - cur, m) != NONE {
                 cur = 1 - cur
             }
             out.push(cur)
@@ -141,11 +141,11 @@ pub struct Voicing {
     missing: u64
 }
 
-priv fn nearest_on_left(dir: u64, pc: u64, lo: u64, hi: u64, centre: u64) -> u64 {
+priv fn nearest_on_left(sys: u64, dir: u64, pc: u64, lo: u64, hi: u64, centre: u64) -> u64 {
     let best: u64 = NONE
     let dist: u64 = 1000
     for m in lo..=hi {
-        if m % 12 == pc % 12 && find_key(HAND_LEFT, dir, m) != NONE {
+        if m % 12 == pc % 12 && find_key(sys, HAND_LEFT, dir, m) != NONE {
             let d = if m > centre { m - centre } else { centre - m }
             if d < dist {
                 dist = d
@@ -158,9 +158,10 @@ priv fn nearest_on_left(dir: u64, pc: u64, lo: u64, hi: u64, centre: u64) -> u64
 
 /// Voices `c` for the left hand with the bellows going `dir`: the root low (C2 to B3) and
 /// the third, the seventh (or fifth) and the fifth around G3, the marcato register.
-pub fn voice_chord(c: Chord, dir: u64) -> Voicing {
+pub fn voice_chord(sys: u64, c: Chord, dir: u64) -> Voicing {
     // Major and minor triads take the position the keyboard charts recommend.
-    if c.tones.len() == 3 && c.tones[2] == 7 {
+    // The recommended positions come from charts of the 142; the 144 takes the nearest notes.
+    if sys == SYS_142 && c.tones.len() == 3 && c.tones[2] == 7 {
         let chart = chart_position(c.root, c.tones[1] == 3, dir)
         if chart.len() > 0 {
             let sorted = chart.clone()
@@ -172,7 +173,7 @@ pub fn voice_chord(c: Chord, dir: u64) -> Voicing {
             return Voicing { bass: sorted[0], notes: rest, missing: 0 }
         }
     }
-    let bass = nearest_on_left(dir, c.root, 36, 55, 43)
+    let bass = nearest_on_left(sys, dir, c.root, 36, 55, 43)
     let notes: Vec<u64> = []
     let missing: u64 = if bass == NONE { 1 } else { 0 }
     // Third first, then seventh, then fifth: the notes that say what the chord is.
@@ -187,7 +188,7 @@ pub fn voice_chord(c: Chord, dir: u64) -> Voicing {
         order.push(c.tones[2])
     }
     for iv in order {
-        let m = nearest_on_left(dir, c.root + iv, 50, 69, 57)
+        let m = nearest_on_left(sys, dir, c.root + iv, 50, 69, 57)
         if m == NONE {
             missing += 1
         } else if !notes.contains(m) {
@@ -245,15 +246,15 @@ pub struct ChordDrill {
     names: Vec<str>
 }
 
-pub fn chord_drill(p: Progression) -> ChordDrill {
-    chord_drill_bars(p.bars, 0)
+pub fn chord_drill(sys: u64, p: Progression) -> ChordDrill {
+    chord_drill_bars(sys, p.bars, 0)
 }
 
 /// Accompaniment patterns: marcato in four (the chord on every beat, the bass with it on one
 /// and three) or bass and chord (the bass alone on one and three, the chord on two and four).
 pub const ACCOMP_NAMES: [str; 2] = ["Marcato en cuatro", "Bajo y acorde"]
 
-pub fn chord_drill_bars(bars: [str], pattern: u64) -> ChordDrill {
+pub fn chord_drill_bars(sys: u64, bars: [str], pattern: u64) -> ChordDrill {
     let p = Progression { title: "", detail: "", bars: bars.to_vec() }
     let steps: Vec<u64> = []
     let dirs: Vec<u64> = []
@@ -265,8 +266,8 @@ pub fn chord_drill_bars(bars: [str], pattern: u64) -> ChordDrill {
         let miss_cur: u64 = 0
         let miss_other: u64 = 0
         for c in chords {
-            miss_cur += voice_chord(c, cur).missing
-            miss_other += voice_chord(c, 1 - cur).missing
+            miss_cur += voice_chord(sys, c, cur).missing
+            miss_other += voice_chord(sys, c, 1 - cur).missing
         }
         if miss_other < miss_cur {
             cur = 1 - cur
@@ -275,7 +276,7 @@ pub fn chord_drill_bars(bars: [str], pattern: u64) -> ChordDrill {
         names.push(p.bars[b].clone())
         let per = 4 / std.num.max(chords.len(), 1)
         for c in chords {
-            let vo = voice_chord(c, cur)
+            let vo = voice_chord(sys, c, cur)
             for beat in 0..per {
                 let tones: Vec<u64> = []
                 let bass_beat = beat == 0 || beat == 2
@@ -310,10 +311,10 @@ pub fn next_rand(seed: u64) -> u64 {
 }
 
 /// Buttons a quiz may ask about: all of the hand, or only those with a natural note.
-pub fn quiz_pool(hand: u64, dir: u64, level: u64) -> Vec<u64> {
+pub fn quiz_pool(sys: u64, hand: u64, dir: u64, level: u64) -> Vec<u64> {
     let out: Vec<u64> = []
-    for i in 0..key_count(hand) {
-        if level > 0 || is_natural(key_note(hand, i, dir)) {
+    for i in 0..key_count(sys, hand) {
+        if level > 0 || is_natural(key_note(sys, hand, i, dir)) {
             out.push(i)
         }
     }
@@ -329,9 +330,9 @@ test "scales" {
     let l = scale_notes(2, 1, HAND_LEFT, 1)
     assert l[0] == 50
     // The mixed bellows always finds every note of C major on the right hand.
-    let d = note_dirs(c, HAND_RIGHT, BELLOWS_MIXED)
+    let d = note_dirs(SYS_142, c, HAND_RIGHT, BELLOWS_MIXED)
     for i in 0..c.len() {
-        assert find_key(HAND_RIGHT, d[i], c[i]) != NONE
+        assert find_key(SYS_142, HAND_RIGHT, d[i], c[i]) != NONE
     }
 }
 
@@ -347,21 +348,21 @@ test "chords" {
     // A7 and Dm voice completely in at least one direction.
     for sym in ["Dm", "A7", "Gm", "E7", "Am"] {
         let c = parse_chord(sym)
-        let best = std.num.min(voice_chord(c, DIR_OPEN).missing, voice_chord(c, DIR_CLOSE).missing)
+        let best = std.num.min(voice_chord(SYS_142, c, DIR_OPEN).missing, voice_chord(SYS_142, c, DIR_CLOSE).missing)
         assert best == 0
     }
-    let drill = chord_drill(progressions()[0])
+    let drill = chord_drill(SYS_142, progressions()[0])
     assert drill.dirs.len() == 8
     assert drill.steps.len() == 32
 }
 
 test "quiz pool" {
-    let p = quiz_pool(HAND_RIGHT, DIR_OPEN, 0)
+    let p = quiz_pool(SYS_142, HAND_RIGHT, DIR_OPEN, 0)
     assert p.len() > 10
     for i in p {
-        assert is_natural(key_note(HAND_RIGHT, i, DIR_OPEN))
+        assert is_natural(key_note(SYS_142, HAND_RIGHT, i, DIR_OPEN))
     }
-    assert quiz_pool(HAND_LEFT, DIR_CLOSE, 1).len() == 33
+    assert quiz_pool(SYS_142, HAND_LEFT, DIR_CLOSE, 1).len() == 33
     assert next_rand(5) != next_rand(6)
 }
 
@@ -433,7 +434,7 @@ test "the chart positions are on the keyboard" {
             let ns = chart_position(c.root, c.tones[1] == 3, d)
             assert ns.len() == 4
             for m in ns {
-                assert find_key(HAND_LEFT, d, m) != NONE
+                assert find_key(SYS_142, HAND_LEFT, d, m) != NONE
                 assert c.tones.contains((m + 12 - c.root) % 12)
             }
         }

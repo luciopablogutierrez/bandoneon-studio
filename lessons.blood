@@ -280,7 +280,11 @@ priv fn marcato(chords: [str]) -> Vec<u64> {
 }
 
 /// The finger the charts give for `hand`'s button `i` in C major, going `dir`; 0 when none.
-pub fn c_finger(hand: u64, i: u64, dir: u64) -> u64 {
+/// The fingerings come from a method for the 142; the 144 has none here (0).
+pub fn c_finger(sys: u64, hand: u64, i: u64, dir: u64) -> u64 {
+    if sys != SYS_142 {
+        return 0
+    }
     if hand == HAND_RIGHT {
         if dir == DIR_OPEN { RIGHT_CFING_OPEN[i] } else { RIGHT_CFING_CLOSE[i] }
     } else {
@@ -288,7 +292,11 @@ pub fn c_finger(hand: u64, i: u64, dir: u64) -> u64 {
     }
 }
 
-pub fn key_number(hand: u64, i: u64) -> str {
+/// The engraved numbers of the 142; for the 144 there is no verified numbering, so "".
+pub fn key_number(sys: u64, hand: u64, i: u64) -> str {
+    if sys != SYS_142 {
+        return ""
+    }
     if hand == HAND_RIGHT { RIGHT_NUMS[i].clone() } else { LEFT_NUMS[i].clone() }
 }
 
@@ -302,26 +310,26 @@ test "every lesson can be played on the keyboard" {
             if l.bar_dirs.len() > 0 {
                 assert l.bar_dirs.len() == tl.bars.len()
                 for b in 0..tl.bars.len() {
-                    assert missing_in(tl, b, l.bar_dirs[b]) == 0
+                    assert missing_in(SYS_142, tl, b, l.bar_dirs[b]) == 0
                 }
             } else if has_chords(l.steps) {
                 // Chords: each bar has a bellows direction with all its notes.
                 for b in 0..tl.bars.len() {
-                    assert missing_in(tl, b, DIR_OPEN) == 0 || missing_in(tl, b, DIR_CLOSE) == 0
+                    assert missing_in(SYS_142, tl, b, DIR_OPEN) == 0 || missing_in(SYS_142, tl, b, DIR_CLOSE) == 0
                 }
             } else {
-                let dirs = note_dirs(l.steps, l.hand, l.bellows)
+                let dirs = note_dirs(SYS_142, l.steps, l.hand, l.bellows)
                 for i in 0..l.steps.len() {
                     if l.steps[i] > 0 {
-                        assert find_key(l.hand, dirs[i], l.steps[i]) != NONE
+                        assert find_key(SYS_142, l.hand, dirs[i], l.steps[i]) != NONE
                     }
                 }
             }
         } else if l.kind == LESSON_SCALE {
             let ns = scale_notes(l.root, l.scale, l.hand, l.octaves)
-            let dirs = note_dirs(ns, l.hand, l.bellows)
+            let dirs = note_dirs(SYS_142, ns, l.hand, l.bellows)
             for i in 0..ns.len() {
-                assert find_key(l.hand, dirs[i], ns[i]) != NONE
+                assert find_key(SYS_142, l.hand, dirs[i], ns[i]) != NONE
             }
         }
     }
@@ -330,9 +338,9 @@ test "every lesson can be played on the keyboard" {
 test "the C major fingers cover the scale" {
     for d in 0..2u64 {
         for m in [60u64, 62, 64, 65, 67, 69, 71, 72] {
-            let k = find_key(HAND_RIGHT, d, m)
-            assert k != NONE && c_finger(HAND_RIGHT, k, d) >= 2
+            let k = find_key(SYS_142, HAND_RIGHT, d, m)
+            assert k != NONE && c_finger(SYS_142, HAND_RIGHT, k, d) >= 2
         }
     }
-    assert key_number(HAND_RIGHT, find_key(HAND_RIGHT, DIR_OPEN, 60)) == "*"
+    assert key_number(SYS_142, HAND_RIGHT, find_key(SYS_142, HAND_RIGHT, DIR_OPEN, 60)) == "*"
 }
