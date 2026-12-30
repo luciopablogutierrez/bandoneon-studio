@@ -1,0 +1,86 @@
+namespace bando
+
+// The score engraved by Verovio (score_engine/bandoscore.dll): this side keeps track of the page
+// that holds the bar being played, and draws the cursor over the picture of that page.
+
+/// Pixels across one engraved page: twice the staff width in points, so it stays sharp on a
+/// high-density screen.
+pub const ENG_PX: u64 = 2080
+
+/// Hands a newly opened score to Verovio. When the engraver is missing or cannot read it, the
+/// app falls back to its own staff (notation.blood).
+pub fn engrave(mut s: State, bytes: [u8], zip: bool) needs { Bando } {
+    s.eng_pages = 0
+    s.eng_page = 0
+    s.eng_first = []
+    s.eng_boxes = []
+    let n = Bando.eng_load(bytes, if zip { 1 } else { 0 })
+    if n <= 0 {
+        return
+    }
+    let firsts: Vec<u64> = []
+    for p in 1..(n.to_u64() + 2) {
+        let f = Bando.eng_first(p.to_i32())
+        firsts.push(if f < 0 { 0 } else { f.to_u64() })
+    }
+    s.eng_first = move firsts
+    s.eng_pages = n.to_u64()
+}
+
+/// The page (1-based) that holds measure `m` (0-based, in score order).
+pub fn eng_page_of(s: State, m: u64) -> u64 {
+    for p in 1..(s.eng_pages + 1) {
+        if m < s.eng_first[p] {
+            return p
+        }
+    }
+    s.eng_pages
+}
+
+/// The measure in score order where the music is now.
+pub fn eng_measure_now(s: State) -> u64 {
+    if s.tl.bars.len() == 0 { 0 } else { s.tl.bars[bar_at(s.tl, s.pos)].measure }
+}
+
+/// The page the score view should show, 0 when there is no engraved score.
+pub fn eng_wanted(s: State) -> u64 {
+    if s.eng_pages == 0 || s.p.tab != TAB_SCORE { 0 } else { eng_page_of(s, eng_measure_now(s)) }
+}
+
+/// Where measure `m` is on the page shown: its index in eng_boxes / 7, or NONE.
+pub fn eng_box(s: State, m: u64) -> u64 {
+    let n = s.eng_boxes.len() / 7
+    for i in 0..n {
+        if s.eng_boxes[i * 7].to_u64() == m {
+            return i
+        }
+    }
+    NONE
+}
+
+/// Renders the wanted page and uploads it to the window when the page changes.
+pub fn eng_sync(mut s: State, mut sh: ui.Window) needs { Bando, ui.WindowHost } {
+    let want = eng_wanted(s)
+    if want == 0 || want == s.eng_page {
+        return
+    }
+    let h = Bando.eng_render(want.to_i32(), ENG_PX.to_i32())
+    if h <= 0 {
+        s.eng_pages = 0
+        return
+    }
+    let hh = h.to_u64()
+    let px: Vec<u8> = Vec.filled(ENG_PX * hh * 4, 0u8)
+    let _ = Bando.eng_pixels(mut px)
+    let bx: Vec<f32> = Vec.filled(7 * 400, 0.0)
+    let nb = Bando.eng_boxes(mut bx)
+    let boxes: Vec<f32> = []
+    for i in 0..(nb.to_u64() * 7) {
+        boxes.push(bx[i])
+    }
+    s.eng_boxes = move boxes
+    s.eng_img = sh.replace_image(s.eng_img, px, ENG_PX, hh)
+    s.eng_w = ENG_PX.to_f32() * 0.5
+    s.eng_h = hh.to_f32() * 0.5
+    s.eng_page = want
+}

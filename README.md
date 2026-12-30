@@ -30,7 +30,7 @@ It runs on 64-bit Windows 10 and 11. The exe is not signed, so Windows SmartScre
 | Tab | What it is for |
 |---|---|
 | **Teclado** | Both hands as you see them while playing: left hand (33 buttons, bass and chords) and right hand (38 buttons, the melody). Each button shows its note for the current bellows direction, coloured by octave like the classic charts (2 violet, 3 orange, 4 green, 5 pink, 6 blue). Click a button to hear it; switch between **Abriendo** ⊓ and **Cerrando** ⊔, show the other direction's note, the historical button number or nothing at all to memorize. |
-| **Partitura** | Open a `.musicxml`, `.xml` or compressed `.mxl` score, from the button or by dropping the file onto the window; the last five stay one click away. The top staff goes to the right hand and the bottom one to the left. While it plays, the buttons light up and the next ones are marked. Bow marks in the score set the bellows; without them the app suggests a direction per bar so the fewest notes are missing, and you can flip any bar. Speed from 30 to 150 %, metronome, loop over a few bars, practice one hand while the app plays the other, and **wait mode**, which stops until you press the right buttons (by mouse or through the microphone). Repeats and first and second endings are expanded. The music is also drawn on a grand staff (right hand on the treble clef, left hand on the bass clef), four bars at a time, with a cursor at the playing spot; click a bar to go there. |
+| **Partitura** | Open a `.musicxml`, `.xml` or compressed `.mxl` score, from the button or by dropping the file onto the window; the last five stay one click away. The top staff goes to the right hand and the bottom one to the left. While it plays, the buttons light up and the next ones are marked. Bow marks in the score set the bellows; without them the app suggests a direction per bar so the fewest notes are missing, and you can flip any bar. Speed from 30 to 150 %, metronome, loop over a few bars, practice one hand while the app plays the other, and **wait mode**, which stops until you press the right buttons (by mouse or through the microphone). Repeats and first and second endings are expanded. The score itself is engraved by Verovio, page by page, with the bar being played tinted and a cursor at the playing spot; the page turns by itself and a click on any bar goes there. (Without the engraver DLLs the app falls back to its own simple staff.) |
 | **Ejercicios** | Five kinds of practice, described below. |
 
 ### Exercises
@@ -71,6 +71,8 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1
 .\bandoneon-studio.exe
 ```
 
+For the engraved score, also run `powershell -ExecutionPolicy Bypass -File tools\build_score_engine.ps1` once. It fetches Verovio 6.5.0 and lunasvg 3.5.0 from GitHub, builds them and puts `bandoscore.dll`, `verovio.dll` and `score\` next to the exe (it also needs git and Python).
+
 `tools\package.ps1` builds the portable zip in `dist\`.
 
 ## Code map
@@ -85,12 +87,14 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1
 | `progress.blood` | The practice log: minutes per day, streak, hardest bar. |
 | `pitch.blood` | Pitch detection for the microphone (YIN) and chord notes (Goertzel on harmonics 3 to 6). |
 | `i18n.blood`, `i18n_data.blood` | The six languages: `t`, `tf` and `tl` look each Spanish text up in the catalog. `i18n_data.blood` is generated: edit `i18n/strings.tsv` and run `python tools/i18n.py build` (`extract` adds new texts from the code first). |
+| `engrave.blood`, `score_engine/bandoscore.cpp` | The engraved score: Verovio lays out the pages, lunasvg turns them into pixels, and the app tracks which page and bar to show. `tools/build_score_engine.ps1` builds `bandoscore.dll` and `verovio.dll`. |
 | `main.blood` | The interface. |
 | `audio_win.c` | Reed synth, metronome click, microphone input, the open-file dialog, dropped files and the date. |
 
 ## Credits
 
-- Button layout from the data published by [Bandoneon Sim](https://bandoneonsim.com/) (Dave Ludlow and Ignacio Irigaray), checked button by button against the classic keyboard charts.
+- Button positions from the keyboard grids of [nicokaiser/bandoneon](https://github.com/nicokaiser/bandoneon) (MIT); the notes of all 71 buttons match nicokaiser, the chart by Omar Caccia and *Teclado Bando*.
+- The score is engraved by [Verovio](https://github.com/rism-digital/verovio) (LGPL-3.0, shipped as a separate `verovio.dll`) and rasterised by [lunasvg](https://github.com/sammycage/lunasvg) (MIT).
 - Historical numbering, fingering and chord positions from *Teclado Bando* by Mauro Segura Herrera.
 - Lesson order and pedagogy inspired by the methods of Satorre and Madrigal. Only public-domain melodies are included; tango progressions are chord changes, not the written scores.
 

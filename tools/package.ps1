@@ -23,6 +23,15 @@ Copy-Item (Join-Path $root 'ejemplos\*.musicxml') (Join-Path $app 'ejemplos')
 $crt = Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\vcruntime140.dll' -ErrorAction SilentlyContinue |
     Sort-Object FullName -Descending | Select-Object -First 1
 if ($crt) { Copy-Item $crt.FullName $app } else { Write-Warning 'vcruntime140.dll not found: the zip will need the VC++ redistributable' }
+# The C++ runtime of the score engraver (bandoscore.dll and verovio.dll).
+if ($crt) { foreach ($dll in 'vcruntime140_1.dll', 'msvcp140.dll') { Copy-Item (Join-Path $crt.DirectoryName $dll) $app } }
+
+# The score engraver: Verovio (LGPL-3.0, a separate DLL) and lunasvg (MIT, inside bandoscore.dll).
+# Build it once with tools\build_score_engine.ps1; without it the Score tab uses the simple staff.
+if (Test-Path (Join-Path $root 'bandoscore.dll')) {
+    foreach ($dll in 'bandoscore.dll', 'verovio.dll') { Copy-Item (Join-Path $root $dll) $app }
+    Copy-Item (Join-Path $root 'score') $app -Recurse
+} else { Write-Warning 'bandoscore.dll not found: run tools\build_score_engine.ps1 for the engraved score' }
 
 @'
 # Installs Bandoneon Studio for this user (no administrator rights needed).

@@ -1,7 +1,7 @@
 namespace bando
 
 /// The version shown in About; keep it equal to package.blood's and to the release tag.
-const APP_VERSION: str = "1.1.0"
+const APP_VERSION: str = "1.2.0"
 
 const TAB_KEYS: u64 = 0
 const TAB_SCORE: u64 = 1
@@ -32,6 +32,11 @@ extern service Bando {
     fn today() -> i32 = "bando_today"
     fn tuning(hz10: i32) -> i32 = "bando_tuning"
     fn take_drop(mut out: [u8]) -> i32 = "bando_take_drop"
+    fn eng_load(data: [u8], zip: i32) -> i32 = "bando_eng_load"
+    fn eng_first(page: i32) -> i32 = "bando_eng_first"
+    fn eng_render(page: i32, width: i32) -> i32 = "bando_eng_render"
+    fn eng_pixels(mut out: [u8]) -> i32 = "bando_eng_pixels"
+    fn eng_boxes(mut out: [f32]) -> i32 = "bando_eng_boxes"
 }
 
 @derive(Copy, Eq)
@@ -114,6 +119,16 @@ pub struct State {
     // drawn bars are never taken from another piece.
     flats: bool = false
     tl_gen: u64 = 0
+    // The engraved score (Verovio, see score_engine/): pages, the first measure of each page
+    // (plus the total at the end), the page on screen, its image and size in points, and its
+    // measures, 7 numbers each (measure, x0, y0, x1, y1, first note x, last note x) in pixels.
+    eng_pages: u64 = 0
+    eng_first: Vec<u64> = []
+    eng_page: u64 = 0
+    eng_img: ui.ImageId = ui.ImageId.none()
+    eng_w: f32 = 0.0
+    eng_h: f32 = 0.0
+    eng_boxes: Vec<f32> = []
     // Exercise hand (for the keyboard dimming and the quiz); NONE: both.
     focus: u64 = NONE
     // Playback: running, timer generation, the clock at position 0, position in seconds at
@@ -517,7 +532,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         v.text("c", t(s.p.lang, "por Lucio Gutierrez @luciopabloguti y Diego Douineau @diego.doui"), strong)
                     }
                     v.text("legal", t(s.p.lang, "Software educativo y gratuito, sin garantía de ningún tipo (licencia MIT). No junta datos ni se conecta a internet: el micrófono se analiza en memoria y no se graba. Créditos, licencias y aviso legal en LEGAL.md, PRIVACY.md y THIRD-PARTY-NOTICES.md."), small)
-                    v.text("data", t(s.p.lang, "Mapa del teclado: Rheinische Tonlage de 142 voces, cotejado con las láminas de Dave Ludlow, Ignacio Irigaray y Mauro Segura Herrera."), small)
+                    v.text("data", t(s.p.lang, "Mapa del teclado: Rheinische Tonlage de 142 voces. Posiciones de nicokaiser/bandoneon (MIT); notas cotejadas con las láminas de Omar Caccia y Mauro Segura Herrera."), small)
                     v.text("lic", t(s.p.lang, "Software libre con licencia MIT, escrito en Blood."), small)
                     v.text("repo", t(s.p.lang, "github.com/luciopablogutierrez/bandoneon-studio"), small)
                 }
@@ -869,7 +884,71 @@ fn quiz_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.StyleI
 }
 
 /// The music as a grand staff, one line of bars at a time, with a cursor at the playing spot.
+// The engraved page: the picture from Verovio, the bar being played tinted, the cursor, and a
+// click area on every bar to jump there.
+fn engraved_view(mut v: ui.View<Msg>, s: State, small: ui.StyleId) {
+    let tl = s.tl.clone()
+    let cur = bar_at(tl, s.pos)
+    let m = eng_measure_now(s)
+    let k: f32 = 0.5
+    let tint = v.style(ui.Style { bg: .Some(pear().with_alpha(0.12)), radius: 4.0 })
+    let cursor_st = v.style(ui.Style { bg: .Some(pear()), radius: 2.0, opacity: 0.9 })
+    let paper = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), radius: 10.0 })
+    v.col("engpaper", ui.Box { w: .Hug, pad: ui.Insets.xy(0.0, 0.0), style: paper }) { mut v =>
+        v.stack("eng", ui.Box { w: .Fixed { pt: s.eng_w }, h: .Fixed { pt: s.eng_h } }) { mut v =>
+            v.image("pg${s.eng_page}", ui.Size { w: s.eng_w, h: s.eng_h }, s.eng_img)
+            let n = s.eng_boxes.len() / 7
+            for i in 0..n {
+                let o = i * 7
+                let mi = s.eng_boxes[o].to_u64()
+                let x0 = s.eng_boxes[o + 1] * k
+                let y0 = s.eng_boxes[o + 2] * k - 14.0
+                let x1 = s.eng_boxes[o + 3] * k
+                let y1 = s.eng_boxes[o + 4] * k + 14.0
+                // The first time through the score reaches this bar.
+                let target = first_bar_of(tl, mi)
+                v.col("hit${i}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x0, top: y0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                    v.col("a", ui.Box { w: .Fixed { pt: x1 - x0 }, h: .Fixed { pt: y1 - y0 }, style: if mi == m && (s.pos > 0.0 || s.playing) { tint } else { ui.StyleId.none() } }) { mut v =>
+                        if target != NONE { v.on_click(Msg.Seek(target)) }
+                    }
+                }
+            }
+            let bi = eng_box(s, m)
+            if bi != NONE && (s.pos > 0.0 || s.playing) && tl.bars.len() > 0 {
+                let o = bi * 7
+                let bar = tl.bars[cur]
+                let f = if bar.secs > 0.0 { std.num.clamp((s.pos - bar.t0) / bar.secs, 0.0, 1.0) } else { 0.0 }
+                let n0 = s.eng_boxes[o + 5] * k
+                let end = s.eng_boxes[o + 3] * k - 6.0
+                let x = n0 + f.to_f32() * (end - n0)
+                let y0 = s.eng_boxes[o + 2] * k - 10.0
+                let y1 = s.eng_boxes[o + 4] * k + 10.0
+                v.col("cur", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x - 1.5, top: y0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                    v.col("bar", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fixed { pt: y1 - y0 }, style: cursor_st }) { mut v => }
+                }
+            }
+        }
+    }
+    if s.eng_pages > 1 {
+        v.text("pg", tf(s.p.lang, "Página {0} de {1}. Tocá un compás para ir ahí.", ["${s.eng_page}", "${s.eng_pages}"]), small)
+    }
+}
+
+/// The first bar of the playing order that plays measure `m`, or NONE.
+fn first_bar_of(tl: Timeline, m: u64) -> u64 {
+    for b in 0..tl.bars.len() {
+        if tl.bars[b].measure == m {
+            return b
+        }
+    }
+    NONE
+}
+
 fn staff_view(mut v: ui.View<Msg>, s: State, small: ui.StyleId) {
+    if s.eng_pages > 0 && !s.eng_img.is_none() && s.eng_page == eng_wanted(s) {
+        engraved_view(mut v, s, small)
+        return
+    }
     let tl = s.tl.clone()
     let cur = bar_at(tl, s.pos)
     let first = page_start(tl, cur)
@@ -1394,6 +1473,7 @@ fn open_file(mut s: State, path: str) needs { Bando, std.sys.Fs, std.sys.Env } {
     s.error = ""
     s.score = sc
     s.file = path.clone()
+    engrave(mut s, bytes, is_zip)
     s.part = 0
     // The five scores opened last, newest first.
     let rec: Vec<str> = [path.clone()]
@@ -1783,6 +1863,39 @@ fn let_stop(mut s: State) needs { Bando } {
     }
 }
 
+// The event loop of ui.run, written out so that the window is at hand between messages: the
+// engraved score page is a picture, and pictures are uploaded through the window.
+fn run_app(move state: State) -> u8 needs { ui.WindowHost, Bando, std.sys.Env, std.sys.Fs } {
+    let sh = ui.Window.open(1240.0, 900.0, "Bandoneón Studio", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+    if !sh.is_open() { return 2u8 }
+    defer sh.close()
+    let scene = ui.Scene.new<Msg>(1240.0, 900.0)
+    eng_sync(mut state, mut sh)
+    let (drv, pump) = ui.engine.RunDriver.begin(mut sh, mut scene, 16u64)
+    let done = false
+    defer { if !done { drv.abort(mut scene) } }
+    loop {
+        match move pump {
+            .Done => break
+            .Draw => {
+                draw(state, mut scene.draft)
+                let (next_d, next_p) = ui.engine.RunDriver.after_draw(move drv, mut sh, mut scene, 16u64)
+                drv = move next_d
+                pump = move next_p
+            }
+            .On { msg } => {
+                let sink = ui.dispatch_prepare(mut scene)
+                let sink2 = on(mut state, move msg, move sink)
+                ui.dispatch_enqueue(mut scene, move sink2)
+                eng_sync(mut state, mut sh)
+                pump = drv.after_on(mut scene)
+            }
+        }
+    }
+    done = true
+    0u8
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let p = match prefs_dir() {
@@ -1809,7 +1922,7 @@ pub fn main() -> u8 {
                 } else if first.p.tab == TAB_SCORE {
                     first.p.tab = TAB_KEYS
                 }
-                ui.run("Bandoneón Studio", 1240.0, 900.0, move first, draw) { mut s, move msg, move cmds => on(mut s, move msg, move cmds) }
+                run_app(move first)
             }
         }
     }

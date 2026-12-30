@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdio.h>
 #include <math.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -487,4 +488,75 @@ static DWORD WINAPI icon_thread(LPVOID arg) {
 __attribute__((constructor)) static void icon_start(void) {
     HANDLE t = CreateThread(NULL, 0, icon_thread, NULL, 0, NULL);
     if (t) CloseHandle(t);
+}
+
+/* ---- Score engraving ----------------------------------------------------------------------
+ * Verovio (LGPL-3.0) engraves the score and lunasvg (MIT) turns it into pixels, both inside
+ * bandoscore.dll and verovio.dll next to the exe (see score_engine/). They are loaded on first
+ * use, so the app still runs, with its own simple staff, when they are missing. */
+
+typedef int (*bs_open_t)(const char *, const char *);
+typedef int (*bs_load_t)(const unsigned char *, int, int, const char *);
+typedef int (*bs_int_t)(int);
+typedef int (*bs_render_t)(int, int);
+typedef int (*bs_pixels_t)(uint8_t *, int);
+typedef int (*bs_boxes_t)(float *, int);
+
+static int eng_state = 0; /* 0 not tried, 1 ready, -1 unavailable */
+static bs_load_t eng_load;
+static bs_int_t eng_first;
+static bs_render_t eng_render;
+static bs_pixels_t eng_pixels;
+static bs_boxes_t eng_boxes;
+
+static int eng_ready(void) {
+    if (eng_state != 0) return eng_state == 1;
+    eng_state = -1;
+    char dir[MAX_PATH];
+    DWORD n = GetModuleFileNameA(NULL, dir, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return 0;
+    char *slash = strrchr(dir, '\\');
+    if (!slash) return 0;
+    slash[1] = 0;
+    char dll[MAX_PATH + 32], data[MAX_PATH + 32], font[MAX_PATH + 32];
+    snprintf(dll, sizeof dll, "%sbandoscore.dll", dir);
+    snprintf(data, sizeof data, "%sscore\\data", dir);
+    snprintf(font, sizeof font, "%sscore\\Leipzig.ttf", dir);
+    /* verovio.dll sits beside bandoscore.dll: search that folder for its dependencies. */
+    HMODULE m = LoadLibraryExA(dll, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!m) return 0;
+    bs_open_t open = (bs_open_t)GetProcAddress(m, "bs_open");
+    eng_load = (bs_load_t)GetProcAddress(m, "bs_load");
+    eng_first = (bs_int_t)GetProcAddress(m, "bs_page_first");
+    eng_render = (bs_render_t)GetProcAddress(m, "bs_render");
+    eng_pixels = (bs_pixels_t)GetProcAddress(m, "bs_pixels");
+    eng_boxes = (bs_boxes_t)GetProcAddress(m, "bs_boxes");
+    if (!open || !eng_load || !eng_first || !eng_render || !eng_pixels || !eng_boxes) return 0;
+    if (!open(data, font)) return 0;
+    eng_state = 1;
+    return 1;
+}
+
+/* Lays out a score (MusicXML text or .mxl bytes) in pages. Returns the page count, 0 if not. */
+int32_t bando_eng_load(const uint8_t *d, size_t n, int32_t zip) {
+    if (!eng_ready() || n == 0 || n > 0x7fffffff) return 0;
+    static const char *opts =
+        "{\"pageWidth\":2100,\"pageHeight\":1000,\"adjustPageHeight\":true,\"scale\":40,"
+        "\"header\":\"none\",\"footer\":\"none\",\"breaks\":\"auto\","
+        "\"pageMarginTop\":60,\"pageMarginBottom\":40,\"pageMarginLeft\":60,\"pageMarginRight\":60}";
+    return eng_load(d, (int)n, zip, opts);
+}
+
+/* The first measure (document order) on page `page`; page count + 1 gives the total. */
+int32_t bando_eng_first(int32_t page) { return eng_state == 1 ? eng_first(page) : -1; }
+
+/* Renders a page `width` pixels wide; returns its height (0 on failure). */
+int32_t bando_eng_render(int32_t page, int32_t width) { return eng_state == 1 ? eng_render(page, width) : 0; }
+
+int32_t bando_eng_pixels(uint8_t *out, size_t n) {
+    return eng_state == 1 && n <= 0x7fffffff ? eng_pixels(out, (int)n) : 0;
+}
+
+int32_t bando_eng_boxes(float *out, size_t n) {
+    return eng_state == 1 && n <= 0x7fffffff ? eng_boxes(out, (int)n) : 0;
 }
