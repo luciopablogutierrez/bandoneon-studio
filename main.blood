@@ -1,7 +1,7 @@
 namespace bando
 
 /// The version shown in About; keep it equal to package.blood's and to the release tag.
-const APP_VERSION: str = "1.0.0"
+const APP_VERSION: str = "1.1.0"
 
 const TAB_KEYS: u64 = 0
 const TAB_SCORE: u64 = 1
@@ -85,6 +85,7 @@ pub enum Msg {
     NextTip
     DrillBar(u64)
     Tuning
+    Lang
     Dropped
     OpenRecent(u64)
 }
@@ -430,9 +431,9 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
             v.col("p${i}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: k.x - BTN * 0.5, top: k.y - BTN * 0.5, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
                 v.col("b", ui.Box { w: .Fixed { pt: BTN }, h: .Fixed { pt: BTN }, align: .Center, justify: .Center, style: bst }) { mut v =>
                     v.on_click(Msg.Press(hand, i))
-                    v.text("n", text, if st == 1 || st == 5 { label_on } else { label_st })
+                    v.text("n", t(s.p.lang, text), if st == 1 || st == 5 { label_on } else { label_st })
                     if !second.is_empty() {
-                        v.text("o", second, small)
+                        v.text("o", t(s.p.lang, second), small)
                     }
                 }
             }
@@ -479,22 +480,23 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         // Top bar.
         v.row("top", ui.Box { align: .Center, gap: 10.0, style: bar_style }) { mut v =>
             v.col("logo", ui.Box { w: .Fixed { pt: 30.0 }, h: .Fixed { pt: 30.0 }, align: .Center, justify: .Center, style: logo }) { mut v =>
-                v.text("m", dir_mark(DIR_OPEN), strong)
+                v.text("m", t(s.p.lang, dir_mark(DIR_OPEN)), strong)
             }
-            v.text("name", "Bandoneón Studio", h2)
+            v.text("name", t(s.p.lang, "Bandoneón Studio"), h2)
             v.spacer("g", .Fixed { pt: 18.0 }, .Fixed { pt: 4.0 })
             let tabs = ["Teclado", "Partitura", "Ejercicios"]
             for i in 0..3u64 {
-                v.button_styled("tab${i}", tabs[i].clone(), if s.p.tab == i { tab_on } else { tab_off }, Msg.Tab(i))
+                v.button_styled("tab${i}", t(s.p.lang, tabs[i].clone()), if s.p.tab == i { tab_on } else { tab_off }, Msg.Tab(i))
             }
             v.space()
             v.key(.F { n: 12 }, ui.Mods {}, Msg.Dropped)
-            v.button_styled("tune", if s.p.a4 == 1 { "La 442" } else { "La 440" }, btn_quiet, Msg.Tuning)
-            v.button_styled("naming", if s.p.naming == NAMING_SOLFEGE { "Do Re Mi" } else { "C D E" }, btn_quiet, Msg.Naming)
+            v.button_styled("lang", LANG_NAMES[s.p.lang % LANG_NAMES.len()].clone(), btn_quiet, Msg.Lang)
+            v.button_styled("tune", t(s.p.lang, if s.p.a4 == 1 { "La 442" } else { "La 440" }), btn_quiet, Msg.Tuning)
+            v.button_styled("naming", t(s.p.lang, if s.p.naming == NAMING_SOLFEGE { "Do Re Mi" } else { "C D E" }), btn_quiet, Msg.Naming)
             v.button_styled("vd", "−", btn_quiet, Msg.VolDown)
-            v.text("vol", "Volumen ${s.p.volume}", small)
+            v.text("vol", tf(s.p.lang, "Volumen {0}", ["${s.p.volume}"]), small)
             v.button_styled("vu", "+", btn_quiet, Msg.VolUp)
-            v.button_styled("about", "Acerca de", if s.about { btn_on } else { btn_quiet }, Msg.About)
+            v.button_styled("about", t(s.p.lang, "Acerca de"), if s.about { btn_on } else { btn_quiet }, Msg.About)
         }
         v.col("rule", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { mut _v => }
         v.scroll("page", ui.Box { h: .Fill, style: page_style }) { mut v =>
@@ -502,43 +504,43 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             if s.about {
                 v.col("about", ui.Box { gap: 8.0, style: card }) { mut v =>
                     v.row("t", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-                        v.text("n", "Bandoneón Studio ${APP_VERSION}", h2)
+                        v.text("n", tf(s.p.lang, "Bandoneón Studio {0}", ["${APP_VERSION}"]), h2)
                         v.space()
-                        v.button_styled("x", "Cerrar", btn_quiet, Msg.About)
+                        v.button_styled("x", t(s.p.lang, "Cerrar"), btn_quiet, Msg.About)
                     }
-                    v.text("what", "Para aprender el bandoneón de 142 voces: los dos teclados abriendo y cerrando, partituras MusicXML que te muestran qué botón apretar y ejercicios guiados.", body)
+                    v.text("what", t(s.p.lang, "Para aprender el bandoneón de 142 voces: los dos teclados abriendo y cerrando, partituras MusicXML que te muestran qué botón apretar y ejercicios guiados."), body)
                     v.row("sign", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-                        v.text("a", "Hecho con", strong)
+                        v.text("a", t(s.p.lang, "Hecho con"), strong)
                         v.text("h", "♥", heart)
-                        v.text("b", "y un bandoneón", strong)
+                        v.text("b", t(s.p.lang, "y un bandoneón"), strong)
                         v.canvas_static("signicon", ui.Size { w: 34.0, h: 22.0 }) { mut c => paint_bando_icon(mut c, 34.0, 22.0) }
-                        v.text("c", "por Lucio Gutierrez @luciopabloguti y Diego Douineau @diego.doui", strong)
+                        v.text("c", t(s.p.lang, "por Lucio Gutierrez @luciopabloguti y Diego Douineau @diego.doui"), strong)
                     }
-                    v.text("legal", "Software educativo y gratuito, sin garantía de ningún tipo (licencia MIT). No junta datos ni se conecta a internet: el micrófono se analiza en memoria y no se graba. Créditos, licencias y aviso legal en LEGAL.md, PRIVACY.md y THIRD-PARTY-NOTICES.md.", small)
-                    v.text("data", "Mapa del teclado: Rheinische Tonlage de 142 voces, cotejado con las láminas de Dave Ludlow, Ignacio Irigaray y Mauro Segura Herrera.", small)
-                    v.text("lic", "Software libre con licencia MIT, escrito en Blood.", small)
-                    v.text("repo", "github.com/luciopablogutierrez/bandoneon-studio", small)
+                    v.text("legal", t(s.p.lang, "Software educativo y gratuito, sin garantía de ningún tipo (licencia MIT). No junta datos ni se conecta a internet: el micrófono se analiza en memoria y no se graba. Créditos, licencias y aviso legal en LEGAL.md, PRIVACY.md y THIRD-PARTY-NOTICES.md."), small)
+                    v.text("data", t(s.p.lang, "Mapa del teclado: Rheinische Tonlage de 142 voces, cotejado con las láminas de Dave Ludlow, Ignacio Irigaray y Mauro Segura Herrera."), small)
+                    v.text("lic", t(s.p.lang, "Software libre con licencia MIT, escrito en Blood."), small)
+                    v.text("repo", t(s.p.lang, "github.com/luciopablogutierrez/bandoneon-studio"), small)
                 }
             }
             // Bellows banner.
             v.row("bellows", ui.Box { align: .Center, gap: 16.0 }) { mut v =>
-                v.button_styled("dir", "${dir_mark(dir)}  ${dir_word(dir)}", dir_pill, Msg.Flip)
+                v.button_styled("dir", "${dir_mark(dir)}  ${t(s.p.lang, dir_word(dir))}", dir_pill, Msg.Flip)
                 v.col("hint", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
-                    v.text("a", if dir == DIR_OPEN { "Tirá del fuelle hacia afuera." } else { "Empujá el fuelle hacia adentro." }, strong)
+                    v.text("a", t(s.p.lang, if dir == DIR_OPEN { "Tirá del fuelle hacia afuera." } else { "Empujá el fuelle hacia adentro." }), strong)
                     let turn = bars_to_turn(s)
                     let hint = if s.tl.bars.len() > 0 && turn != NONE {
-                        if turn == 1 { "El fuelle cambia en el compás que viene." } else { "El fuelle cambia en ${turn} compases." }
+                        if turn == 1 { t(s.p.lang, "El fuelle cambia en el compás que viene.") } else { tf(s.p.lang, "El fuelle cambia en {0} compases.", ["${turn}"]) }
                     } else if s.tl.bars.len() > 0 {
-                        "No hay más cambios de fuelle."
+                        t(s.p.lang, "No hay más cambios de fuelle.")
                     } else {
-                        "Tocá el botón de color o la barra espaciadora para cambiar de dirección."
+                        t(s.p.lang, "Tocá el botón de color o la barra espaciadora para cambiar de dirección.")
                     }
-                    v.text("b", hint, small)
+                    v.text("b", t(s.p.lang, hint), small)
                 }
                 v.space()
                 if s.p.colors {
                     v.row("oct", ui.Box { w: .Hug, gap: 10.0, align: .Center }) { mut v =>
-                        v.text("l", "Octavas", small)
+                        v.text("l", t(s.p.lang, "Octavas"), small)
                         for o in 2..7u64 {
                             v.row("o${o}", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
                                 v.col("sw", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 14.0 }, style: v.style(ui.Style { bg: .Some(octave_color(o)), ..swatch }) }) { mut _v => }
@@ -552,76 +554,76 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.row("boards", ui.Box { gap: 16.0, align: .Start }) { mut v =>
                 v.col("left", ui.Box { w: .Hug, gap: 6.0, style: card }) { mut v =>
                     v.row("h", ui.Box { w: .Fixed { pt: LEFT_W }, align: .Center }) { mut v =>
-                        v.text("t", "Mano izquierda", h2)
+                        v.text("t", t(s.p.lang, "Mano izquierda"), h2)
                         v.space()
-                        v.text("n", "33 botones, bajos y acordes", small)
+                        v.text("n", t(s.p.lang, "33 botones, bajos y acordes"), small)
                     }
                     keyboard(mut v, s, HAND_LEFT, dir)
                 }
                 v.col("right", ui.Box { w: .Hug, gap: 6.0, style: card }) { mut v =>
                     v.row("h", ui.Box { w: .Fixed { pt: RIGHT_W }, align: .Center }) { mut v =>
-                        v.text("t", "Mano derecha", h2)
+                        v.text("t", t(s.p.lang, "Mano derecha"), h2)
                         v.space()
-                        v.text("n", "38 botones, la melodía", small)
+                        v.text("n", t(s.p.lang, "38 botones, la melodía"), small)
                     }
                     keyboard(mut v, s, HAND_RIGHT, dir)
                 }
             }
             if s.p.tab == TAB_KEYS {
                 v.col("keys", ui.Box { gap: 12.0, style: card }) { mut v =>
-                    v.text("t", "Explorá el teclado", h2)
-                    v.text("d", "Tocá un botón para escucharlo. Cambiá el fuelle y mirá cómo cambian las notas: cada botón da una nota abriendo y otra cerrando.", body)
+                    v.text("t", t(s.p.lang, "Explorá el teclado"), h2)
+                    v.text("d", t(s.p.lang, "Tocá un botón para escucharlo. Cambiá el fuelle y mirá cómo cambian las notas: cada botón da una nota abriendo y otra cerrando."), body)
                     v.row("r1", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-                        row_label(mut v, "En los botones", small)
-                        segs(mut v, "labels", LABEL_NAMES, s.p.labels, look) { i => Msg.Labels(i) }
+                        row_label(mut v, t(s.p.lang, "En los botones"), small)
+                        segs(mut v, "labels", tl(s.p.lang, LABEL_NAMES), s.p.labels, look) { i => Msg.Labels(i) }
                     }
                     v.row("r2", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-                        row_label(mut v, "Ayudas", small)
-                        v.button_styled("col", "Colores por octava", if s.p.colors { btn_on } else { btn_quiet }, Msg.Colors)
-                        v.button_styled("oth", "Ver también la otra dirección", if s.p.other_dir { btn_on } else { btn_quiet }, Msg.OtherDir)
+                        row_label(mut v, t(s.p.lang, "Ayudas"), small)
+                        v.button_styled("col", t(s.p.lang, "Colores por octava"), if s.p.colors { btn_on } else { btn_quiet }, Msg.Colors)
+                        v.button_styled("oth", t(s.p.lang, "Ver también la otra dirección"), if s.p.other_dir { btn_on } else { btn_quiet }, Msg.OtherDir)
                     }
-                    v.text("tip", "Consejo: los botones que no muestran una segunda nota suenan igual en los dos sentidos.", small)
+                    v.text("tip", t(s.p.lang, "Consejo: los botones que no muestran una segunda nota suenan igual en los dos sentidos."), small)
                 }
             } else {
                 v.col("player", ui.Box { gap: 12.0, style: card }) { mut v =>
                     if s.p.tab == TAB_SCORE {
                         v.row("file", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-                            v.button_styled("open", "Abrir partitura…", btn_primary, Msg.Open)
+                            v.button_styled("open", t(s.p.lang, "Abrir partitura…"), btn_primary, Msg.Open)
                             if s.score.parts.len() > 0 {
                                 v.col("t", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
-                                    v.text("a", if s.score.title.is_empty() { "Partitura sin título" } else { s.score.title.clone() }, h2)
-                                    v.text("b", s.file.clone(), small)
+                                    v.text("a", t(s.p.lang, if s.score.title.is_empty() { "Partitura sin título" } else { s.score.title.clone() }), h2)
+                                    v.text("b", t(s.p.lang, s.file.clone()), small)
                                 }
                             } else {
-                                v.text("t", "Abrí un archivo MusicXML (.musicxml, .xml o .mxl) exportado de MuseScore, Finale o Sibelius, o arrastralo a esta ventana.", body)
+                                v.text("t", t(s.p.lang, "Abrí un archivo MusicXML (.musicxml, .xml o .mxl) exportado de MuseScore, Finale o Sibelius, o arrastralo a esta ventana."), body)
                             }
                         }
                         if s.recent.len() > 0 {
                             v.row("recent", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                                row_label(mut v, "Abiertas hace poco", small)
+                                row_label(mut v, t(s.p.lang, "Abiertas hace poco"), small)
                                 for i in 0..s.recent.len() {
                                     let path = s.recent[i].clone()
                                     let name = std.path.file_name(path) ?? path
-                                    v.button_styled("r${i}", name, if path == s.file { btn_on } else { btn_quiet }, Msg.OpenRecent(i))
+                                    v.button_styled("r${i}", t(s.p.lang, name), if path == s.file { btn_on } else { btn_quiet }, Msg.OpenRecent(i))
                                 }
                             }
                         }
                         if !s.error.is_empty() {
-                            v.text("err", s.error.clone(), bad)
+                            v.text("err", t(s.p.lang, s.error.clone()), bad)
                         }
                         if s.score.parts.len() > 1 {
                             let names: Vec<str> = []
                             for i in 0..s.score.parts.len() {
                                 let nm = s.score.parts[i].name.clone()
-                                names.push(if nm.is_empty() { "Parte ${i + 1}" } else { nm })
+                                names.push(if nm.is_empty() { tf(s.p.lang, "Parte {0}", ["${i + 1}"]) } else { nm })
                             }
                             v.row("parts", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-                                row_label(mut v, "Parte", small)
+                                row_label(mut v, t(s.p.lang, "Parte"), small)
                                 segs(mut v, "p", names, s.part, look) { i => Msg.Part(i) }
                             }
                         }
                         if s.score.parts.len() > 0 {
-                            v.text("map", "El pentagrama de arriba va a la mano derecha y el de abajo a la izquierda.", small)
+                            v.text("map", t(s.p.lang, "El pentagrama de arriba va a la mano derecha y el de abajo a la izquierda."), small)
                         }
                     } else {
                         exercises_panel(mut v, s, look, btn_quiet, btn_on, body, small, strong, good, bad, h2)
@@ -633,7 +635,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 }
             }
             if s.prefs_failed {
-                v.text("pf", "No se pudieron guardar las preferencias.", small)
+                v.text("pf", t(s.p.lang, "No se pudieron guardar las preferencias."), small)
             }
         }
         }
@@ -642,11 +644,11 @@ fn draw(s: State, mut v: ui.View<Msg>) {
 
 fn exercises_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.StyleId, btn_on: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, good: ui.StyleId, bad: ui.StyleId, h2: ui.StyleId) {
     v.row("kind", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-        segs(mut v, "k", ["Lecciones", "Escalas", "Acordes", "Armonía", "Juego de botones"], s.p.ex_kind, look) { i => Msg.ExKind(i) }
+        segs(mut v, "k", tl(s.p.lang, ["Lecciones", "Escalas", "Acordes", "Armonía", "Juego de botones"]), s.p.ex_kind, look) { i => Msg.ExKind(i) }
         v.space()
-        v.button_styled("tip", "Otro consejo", btn_quiet, Msg.NextTip)
+        v.button_styled("tip", t(s.p.lang, "Otro consejo"), btn_quiet, Msg.NextTip)
     }
-    v.text("tiptext", "Consejo: ${TIPS[s.p.tip % TIPS.len()]}", small)
+    v.text("tiptext", tf(s.p.lang, "Consejo: {0}", [t(s.p.lang, TIPS[s.p.tip % TIPS.len()])]), small)
     progress_row(mut v, s, small, strong)
     if s.p.ex_kind == EX_LESSONS {
         let ls = lessons()
@@ -657,61 +659,61 @@ fn exercises_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.S
             }
         }
         v.row("prog", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            v.text("t", "Tu camino", h2)
-            v.text("n", "${done} de ${ls.len()} lecciones terminadas", if done > 0 { good } else { small })
+            v.text("t", t(s.p.lang, "Tu camino"), h2)
+            v.text("n", tf(s.p.lang, "{0} de {1} lecciones terminadas", ["${done}", "${ls.len()}"]), if done > 0 { good } else { small })
         }
         v.row("list", ui.Box { gap: 6.0, align: .Center }) { mut v =>
             for i in 0..ls.len() {
                 let mark = if bit(s.p.done, i) { "✓ ${i + 1}" } else { "${i + 1}" }
-                v.button_styled("l${i}", mark, if i == s.p.lesson { btn_on } else { btn_quiet }, Msg.Lesson(i))
+                v.button_styled("l${i}", t(s.p.lang, mark), if i == s.p.lesson { btn_on } else { btn_quiet }, Msg.Lesson(i))
             }
         }
         let l = ls[s.p.lesson].clone()
         v.col("cur", ui.Box { gap: 4.0 }) { mut v =>
-            v.text("t", l.title.clone(), h2)
-            v.text("g", l.goal.clone(), body)
-            v.text("tip", l.tip.clone(), small)
+            v.text("t", t(s.p.lang, l.title.clone()), h2)
+            v.text("g", t(s.p.lang, l.goal.clone()), body)
+            v.text("tip", t(s.p.lang, l.tip.clone()), small)
         }
     } else if s.p.ex_kind == EX_SCALES {
         v.row("r1", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            row_label(mut v, "Tónica", small)
+            row_label(mut v, t(s.p.lang, "Tónica"), small)
             let names: Vec<str> = []
             for pc in 0..12u64 {
                 names.push(pc_name(s.p.naming, pc, false))
             }
-            segs(mut v, "root", names, s.p.scale_root, look) { i => Msg.ScaleRoot(i) }
+            segs(mut v, "root", tl(s.p.lang, names), s.p.scale_root, look) { i => Msg.ScaleRoot(i) }
         }
         v.row("r2", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            row_label(mut v, "Escala", small)
-            segs(mut v, "kind", SCALE_KINDS, s.p.scale_kind, look) { i => Msg.ScaleKind(i) }
+            row_label(mut v, t(s.p.lang, "Escala"), small)
+            segs(mut v, "kind", tl(s.p.lang, SCALE_KINDS), s.p.scale_kind, look) { i => Msg.ScaleKind(i) }
         }
         v.row("r3", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            row_label(mut v, "Mano", small)
-            segs(mut v, "hand", ["Derecha", "Izquierda"], s.p.scale_hand, look) { i => Msg.ScaleHand(i) }
+            row_label(mut v, t(s.p.lang, "Mano"), small)
+            segs(mut v, "hand", tl(s.p.lang, ["Derecha", "Izquierda"]), s.p.scale_hand, look) { i => Msg.ScaleHand(i) }
             v.spacer("g", .Fixed { pt: 12.0 }, .Fixed { pt: 4.0 })
-            segs(mut v, "oct", ["Una octava", "Dos octavas"], s.p.scale_oct - 1, look) { i => Msg.ScaleOct(i + 1) }
+            segs(mut v, "oct", tl(s.p.lang, ["Una octava", "Dos octavas"]), s.p.scale_oct - 1, look) { i => Msg.ScaleOct(i + 1) }
         }
         v.row("r4", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            row_label(mut v, "Fuelle", small)
-            segs(mut v, "bel", BELLOWS_CHOICES, s.p.scale_bellows, look) { i => Msg.ScaleBellows(i) }
+            row_label(mut v, t(s.p.lang, "Fuelle"), small)
+            segs(mut v, "bel", tl(s.p.lang, BELLOWS_CHOICES), s.p.scale_bellows, look) { i => Msg.ScaleBellows(i) }
         }
         let missing = scale_missing(s)
         if missing > 0 {
-            v.text("miss", "${missing} notas no están en esa dirección: probá «Cambiando cuando hace falta».", bad)
+            v.text("miss", tf(s.p.lang, "{0} notas no están en esa dirección: probá «Cambiando cuando hace falta».", ["${missing}"]), bad)
         }
     } else if s.p.ex_kind == EX_CHORDS {
         let ps = progressions()
-        v.text("t", "Bajo y acorde con la mano izquierda. Los acordes mayores y menores usan la posición recomendada de las láminas; el fuelle elige la dirección que tiene todas sus notas.", body)
+        v.text("t", t(s.p.lang, "Bajo y acorde con la mano izquierda. Los acordes mayores y menores usan la posición recomendada de las láminas; el fuelle elige la dirección que tiene todas sus notas."), body)
         v.row("acc", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            row_label(mut v, "Acompañamiento", small)
-            segs(mut v, "a", ACCOMP_NAMES, s.p.accomp, look) { i => Msg.Accomp(i) }
+            row_label(mut v, t(s.p.lang, "Acompañamiento"), small)
+            segs(mut v, "a", tl(s.p.lang, ACCOMP_NAMES), s.p.accomp, look) { i => Msg.Accomp(i) }
         }
         v.col("list", ui.Box { gap: 6.0 }) { mut v =>
             for i in 0..ps.len() {
                 v.row("p${i}", ui.Box { gap: 10.0, align: .Center }) { mut v =>
-                    v.button_styled("b", ps[i].title.clone(), if i == s.p.prog { btn_on } else { btn_quiet }, Msg.Prog(i))
+                    v.button_styled("b", t(s.p.lang, ps[i].title.clone()), if i == s.p.prog { btn_on } else { btn_quiet }, Msg.Prog(i))
                     if i == s.p.prog {
-                        v.text("d", ps[i].detail.clone(), small)
+                        v.text("d", t(s.p.lang, ps[i].detail.clone()), small)
                     }
                 }
             }
@@ -732,16 +734,16 @@ fn progress_row(mut v: ui.View<Msg>, s: State, small: ui.StyleId, strong: ui.Sty
     let bar_off = v.style(ui.Style { bg: .Some(paper3()), radius: 3.0 })
     v.row("prog", ui.Box { gap: 18.0, align: .End }) { mut v =>
         v.col("st", ui.Box { gap: 2.0 }) { mut v =>
-            v.text("a", if streak == 1 { "1 día seguido" } else { "${streak} días seguidos" }, strong)
-            v.text("b", "racha", small)
+            v.text("a", if streak == 1 { t(s.p.lang, "1 día seguido") } else { tf(s.p.lang, "{0} días seguidos", ["${streak}"]) }, strong)
+            v.text("b", t(s.p.lang, "racha"), small)
         }
         v.col("td", ui.Box { gap: 2.0 }) { mut v =>
-            v.text("a", "${day_minutes(q.week, 0)} min", strong)
-            v.text("b", "hoy", small)
+            v.text("a", tf(s.p.lang, "{0} min", ["${day_minutes(q.week, 0)}"]), strong)
+            v.text("b", t(s.p.lang, "hoy"), small)
         }
         v.col("wk", ui.Box { gap: 2.0 }) { mut v =>
-            v.text("a", "${week_total(s.p, today)} min", strong)
-            v.text("b", "esta semana", small)
+            v.text("a", tf(s.p.lang, "{0} min", ["${week_total(s.p, today)}"]), strong)
+            v.text("b", t(s.p.lang, "esta semana"), small)
         }
         let most: u64 = 10
         for i in 0..7u64 {
@@ -755,7 +757,7 @@ fn progress_row(mut v: ui.View<Msg>, s: State, small: ui.StyleId, strong: ui.Sty
                 v.col("d${k}", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: h }, style: if m > 0 { bar_on } else { bar_off } }) { mut v => }
             }
         }
-        v.text("dl", "últimos 7 días", small)
+        v.text("dl", t(s.p.lang, "últimos 7 días"), small)
     }
 }
 
@@ -763,34 +765,34 @@ fn harmony_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.Sty
     let r = CIRCLE[s.p.key % 12]
     let flats = flat_key(r)
     v.row("k", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-        row_label(mut v, "Tonalidad", small)
+        row_label(mut v, t(s.p.lang, "Tonalidad"), small)
         let names: Vec<str> = []
         for k in CIRCLE {
             names.push(pc_name(s.p.naming, k, flat_key(k)))
         }
-        segs(mut v, "key", names, s.p.key % 12, look) { i => Msg.Key(i) }
+        segs(mut v, "key", tl(s.p.lang, names), s.p.key % 12, look) { i => Msg.Key(i) }
     }
     v.row("m", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-        row_label(mut v, "Modo", small)
-        segs(mut v, "mode", HARMONY_MODES, s.p.hmode, look) { i => Msg.HMode(i) }
+        row_label(mut v, t(s.p.lang, "Modo"), small)
+        segs(mut v, "mode", tl(s.p.lang, HARMONY_MODES), s.p.hmode, look) { i => Msg.HMode(i) }
         v.space()
-        v.button_styled("hs", "Escuchar y tocar la escala", btn_quiet, Msg.HScale)
+        v.button_styled("hs", t(s.p.lang, "Escuchar y tocar la escala"), btn_quiet, Msg.HScale)
     }
     let tonic = pc_name(s.p.naming, mode_root(r, s.p.hmode), flats)
     v.row("sc", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-        v.text("t", "${tonic} ${if s.p.hmode == 0 { "mayor" } else if s.p.hmode == 1 { "menor natural" } else { "menor armónica" }}:", strong)
-        v.text("n", std.text.join(scale_names(s.p.naming, r, s.p.hmode), " "), body)
+        v.text("t", tf(s.p.lang, if s.p.hmode == 0 { "{0} mayor:" } else if s.p.hmode == 1 { "{0} menor natural:" } else { "{0} menor armónica:" }, [tonic.clone()]), strong)
+        v.text("n", t(s.p.lang, std.text.join(scale_names(s.p.naming, r, s.p.hmode), " ")), body)
         v.space()
-        v.text("rel", "Comparten armadura: ${pc_name(s.p.naming, r, flats)} mayor y ${pc_name(s.p.naming, r + 9, flats)} menor", small)
+        v.text("rel", tf(s.p.lang, "Comparten armadura: {0} mayor y {1} menor", ["${pc_name(s.p.naming, r, flats)}", "${pc_name(s.p.naming, r + 9, flats)}"]), small)
     }
     if s.p.hmode == 2 {
-        v.text("hint", "El VII grado sube medio tono: es la sensible, la nota que tira hacia la tónica. Por eso el V es un acorde de séptima, como en el tango.", small)
+        v.text("hint", t(s.p.lang, "El VII grado sube medio tono: es la sensible, la nota que tira hacia la tónica. Por eso el V es un acorde de séptima, como en el tango."), small)
     } else if s.p.hmode == 1 {
-        v.text("hint", "La menor natural es la mayor relativa empezando desde su sexto grado.", small)
+        v.text("hint", t(s.p.lang, "La menor natural es la mayor relativa empezando desde su sexto grado."), small)
     } else {
-        v.text("hint", "Tono, tono, semitono, tono, tono, tono, semitono.", small)
+        v.text("hint", t(s.p.lang, "Tono, tono, semitono, tono, tono, tono, semitono."), small)
     }
-    v.text("dg", "Acordes por grado: tocá uno para escucharlo y verlo en la mano izquierda.", small)
+    v.text("dg", t(s.p.lang, "Acordes por grado: tocá uno para escucharlo y verlo en la mano izquierda."), small)
     v.row("deg", ui.Box { gap: 6.0, align: .Center }) { mut v =>
         for d in 0..7u64 {
             let roman = if s.p.hmode == 0 { MAJOR_DEGREES[d].clone() } else { MINOR_DEGREES[d].clone() }
@@ -805,11 +807,11 @@ fn harmony_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.Sty
         for f in 0..3u64 {
             let chip = v.style(ui.Style { bg: .Some(if f == 0 { c(214u8, 240u8, 222u8) } else if f == 1 { c(252u8, 240u8, 196u8) } else { c(250u8, 214u8, 212u8) }), color: .Some(ink()), radius: 8.0, pad: ui.Insets.xy(8.0, 3.0), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
             v.col("f${f}", ui.Box { w: .Hug, style: chip }) { mut v =>
-                v.text("t", FUNCTION_NAMES[f].clone(), small)
+                v.text("t", t(s.p.lang, FUNCTION_NAMES[f].clone()), small)
             }
         }
     }
-    v.text("cd", "Cadencias típicas", h2)
+    v.text("cd", t(s.p.lang, "Cadencias típicas"), h2)
     let cs = cadences(r)
     v.col("cads", ui.Box { gap: 6.0 }) { mut v =>
         for i in 0..cs.len() {
@@ -818,51 +820,51 @@ fn harmony_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.Sty
                 labels.push(chord_label(s.p.naming, b))
             }
             v.row("c${i}", ui.Box { gap: 10.0, align: .Center }) { mut v =>
-                v.button_styled("b", cs[i].name.clone(), btn_quiet, Msg.HCad(i))
-                v.text("ch", std.text.join(labels, "  "), strong)
-                v.text("d", cs[i].detail.clone(), small)
+                v.button_styled("b", t(s.p.lang, cs[i].name.clone()), btn_quiet, Msg.HCad(i))
+                v.text("ch", t(s.p.lang, std.text.join(labels, "  ")), strong)
+                v.text("d", t(s.p.lang, cs[i].detail.clone()), small)
             }
         }
     }
-    v.text("ord", "Por dónde seguir", h2)
+    v.text("ord", t(s.p.lang, "Por dónde seguir"), h2)
     for i in 0..STUDY_ORDER.len() {
-        v.text("o${i}", STUDY_ORDER[i].clone(), small)
+        v.text("o${i}", t(s.p.lang, STUDY_ORDER[i].clone()), small)
     }
 }
 
 fn quiz_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.StyleId, btn_on: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, good: ui.StyleId, bad: ui.StyleId, h2: ui.StyleId) {
     v.row("r1", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-        segs(mut v, "kind", QUIZ_KINDS, s.p.quiz_kind, look) { i => Msg.QuizKind(i) }
-        segs(mut v, "hand", ["Mano derecha", "Mano izquierda"], s.p.quiz_hand, look) { i => Msg.QuizHand(i) }
-        segs(mut v, "lvl", QUIZ_LEVELS, s.p.quiz_level, look) { i => Msg.QuizLevel(i) }
+        segs(mut v, "kind", tl(s.p.lang, QUIZ_KINDS), s.p.quiz_kind, look) { i => Msg.QuizKind(i) }
+        segs(mut v, "hand", tl(s.p.lang, ["Mano derecha", "Mano izquierda"]), s.p.quiz_hand, look) { i => Msg.QuizHand(i) }
+        segs(mut v, "lvl", tl(s.p.lang, QUIZ_LEVELS), s.p.quiz_level, look) { i => Msg.QuizLevel(i) }
     }
     v.row("score", ui.Box { gap: 16.0, align: .Center }) { mut v =>
-        v.text("a", "Aciertos ${s.quiz_ok} de ${s.quiz_total}", strong)
-        v.text("b", "Racha ${s.quiz_streak}", if s.quiz_streak > 2 { good } else { small })
-        v.text("c", "Mejor racha ${s.p.best}", small)
+        v.text("a", tf(s.p.lang, "Aciertos {0} de {1}", ["${s.quiz_ok}", "${s.quiz_total}"]), strong)
+        v.text("b", tf(s.p.lang, "Racha {0}", ["${s.quiz_streak}"]), if s.quiz_streak > 2 { good } else { small })
+        v.text("c", tf(s.p.lang, "Mejor racha {0}", ["${s.p.best}"]), small)
         v.space()
-        v.button_styled("next", if s.quiz_key == NONE { "Empezar" } else { "Otra pregunta" }, btn_on, Msg.QuizNext)
+        v.button_styled("next", t(s.p.lang, if s.quiz_key == NONE { "Empezar" } else { "Otra pregunta" }), btn_on, Msg.QuizNext)
     }
     if s.quiz_key == NONE {
-        v.text("i", "Elegí qué practicar y tocá Empezar.", body)
+        v.text("i", t(s.p.lang, "Elegí qué practicar y tocá Empezar."), body)
         return
     }
     let d = s.quiz_dir
     if s.p.quiz_kind == 0 {
-        v.text("q", "¿Qué nota da el botón amarillo ${if d == DIR_CLOSE { "cerrando" } else { "abriendo" }}?", h2)
+        v.text("q", t(s.p.lang, if d == DIR_CLOSE { "¿Qué nota da el botón amarillo cerrando?" } else { "¿Qué nota da el botón amarillo abriendo?" }), h2)
         v.row("names", ui.Box { gap: 6.0, align: .Center }) { mut v =>
             for pc in 0..12u64 {
-                v.button_styled("n${pc}", pc_name(s.p.naming, pc, false), btn_quiet, Msg.QuizName(pc))
+                v.button_styled("n${pc}", t(s.p.lang, pc_name(s.p.naming, pc, false)), btn_quiet, Msg.QuizName(pc))
             }
         }
     } else {
-        v.text("q", "¿Dónde está ${note_full(s.p.naming, s.quiz_midi)} ${if d == DIR_CLOSE { "cerrando" } else { "abriendo" }}?", h2)
-        v.text("h", "Tocá el botón en el teclado de la ${if s.p.quiz_hand == HAND_RIGHT { "derecha" } else { "izquierda" }}.", small)
+        v.text("q", tf(s.p.lang, if d == DIR_CLOSE { "¿Dónde está {0} cerrando?" } else { "¿Dónde está {0} abriendo?" }, [note_full(s.p.naming, s.quiz_midi)]), h2)
+        v.text("h", t(s.p.lang, if s.p.quiz_hand == HAND_RIGHT { "Tocá el botón en el teclado de la derecha." } else { "Tocá el botón en el teclado de la izquierda." }), small)
     }
     if s.quiz_result == 1 {
-        v.text("r", "¡Bien! Es ${note_full(s.p.naming, s.quiz_midi)}.", good)
+        v.text("r", tf(s.p.lang, "¡Bien! Es {0}.", ["${note_full(s.p.naming, s.quiz_midi)}"]), good)
     } else if s.quiz_result == 2 {
-        v.text("r", "Casi. Probá de nuevo: mirá el color de la octava.", bad)
+        v.text("r", t(s.p.lang, "Casi. Probá de nuevo: mirá el color de la octava."), bad)
     }
 }
 
@@ -906,7 +908,7 @@ fn staff_view(mut v: ui.View<Msg>, s: State, small: ui.StyleId) {
         }
     }
     if last < tl.bars.len() || first > 0 {
-        v.text("pg", "Compases ${tl.bars[first].measure + 1} a ${tl.bars[last - 1].measure + 1} de la partitura. Tocá un compás para ir ahí.", small)
+        v.text("pg", tf(s.p.lang, "Compases {0} a {1} de la partitura. Tocá un compás para ir ahí.", ["${tl.bars[first].measure + 1}", "${tl.bars[last - 1].measure + 1}"]), small)
     }
 }
 
@@ -914,35 +916,35 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
     let cell = ui.Style { radius: 8.0, pad: ui.Insets.xy(6.0, 4.0), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), animate: true }
     let cur_bar = bar_at(s.tl, s.pos)
     v.row("play", ui.Box { gap: 10.0, align: .Center }) { mut v =>
-        v.button_styled("p", if s.playing { "Pausa" } else { "Tocar" }, btn_primary, Msg.Play)
-        v.button_styled("s", "Volver al inicio", btn_quiet, Msg.Stop)
+        v.button_styled("p", t(s.p.lang, if s.playing { "Pausa" } else { "Tocar" }), btn_primary, Msg.Play)
+        v.button_styled("s", t(s.p.lang, "Volver al inicio"), btn_quiet, Msg.Stop)
         v.spacer("g", .Fixed { pt: 8.0 }, .Fixed { pt: 4.0 })
         v.button_styled("sl", "−", btn_quiet, Msg.Slower)
-        v.text("sp", "Velocidad ${s.p.speed} %", strong)
+        v.text("sp", tf(s.p.lang, "Velocidad {0} %", ["${s.p.speed}"]), strong)
         v.button_styled("fa", "+", btn_quiet, Msg.Faster)
         v.spacer("g2", .Fixed { pt: 8.0 }, .Fixed { pt: 4.0 })
-        v.button_styled("m", "Metrónomo", if s.p.metro { btn_on } else { btn_quiet }, Msg.Metro)
-        v.button_styled("lp", if s.loop_on { "Repitiendo ${s.loop_a + 1}–${s.loop_b + 1}" } else { "Repetir estos compases" }, if s.loop_on { btn_on } else { btn_quiet }, Msg.Loop)
+        v.button_styled("m", t(s.p.lang, "Metrónomo"), if s.p.metro { btn_on } else { btn_quiet }, Msg.Metro)
+        v.button_styled("lp", if s.loop_on { tf(s.p.lang, "Repitiendo {0}–{1}", ["${s.loop_a + 1}", "${s.loop_b + 1}"]) } else { t(s.p.lang, "Repetir estos compases") }, if s.loop_on { btn_on } else { btn_quiet }, Msg.Loop)
     }
     v.row("practice", ui.Box { gap: 10.0, align: .Center }) { mut v =>
-        v.button_styled("w", "Esperar a que toque", if s.wait { btn_on } else { btn_quiet }, Msg.Wait)
+        v.button_styled("w", t(s.p.lang, "Esperar a que toque"), if s.wait { btn_on } else { btn_quiet }, Msg.Wait)
         if s.wait {
-            segs(mut v, "hands", PRACTICE_NAMES, s.p.practice, look) { i => Msg.Practice(i) }
-            v.button_styled("mic", if s.mic_on { "Escuchando mi bandoneón" } else { "Usar el micrófono" }, if s.mic_on { btn_on } else { btn_quiet }, Msg.Mic)
+            segs(mut v, "hands", tl(s.p.lang, PRACTICE_NAMES), s.p.practice, look) { i => Msg.Practice(i) }
+            v.button_styled("mic", t(s.p.lang, if s.mic_on { "Escuchando mi bandoneón" } else { "Usar el micrófono" }), if s.mic_on { btn_on } else { btn_quiet }, Msg.Mic)
         }
         if s.p.tab == TAB_SCORE {
             v.space()
-            v.button_styled("auto", "Fuelle sugerido", btn_quiet, Msg.AutoDirs)
+            v.button_styled("auto", t(s.p.lang, "Fuelle sugerido"), btn_quiet, Msg.AutoDirs)
         }
     }
     if s.wait {
-        v.text("wt", if s.waiting { "Te espero: tocá los botones amarillos (con el micrófono también vale un acorde entero)." } else if s.mic_failed { "No encontré un micrófono: tocá los botones en pantalla." } else { "La música se detiene en cada nota hasta que tocás el botón (en pantalla o, con el micrófono, en tu bandoneón)." }, if s.waiting { strong } else { small })
+        v.text("wt", t(s.p.lang, if s.waiting { "Te espero: tocá los botones amarillos (con el micrófono también vale un acorde entero)." } else if s.mic_failed { "No encontré un micrófono: tocá los botones en pantalla." } else { "La música se detiene en cada nota hasta que tocás el botón (en pantalla o, con el micrófono, en tu bandoneón)." }), if s.waiting { strong } else { small })
     }
     if s.wait && s.mic_on && !s.mic_hint.is_empty() {
-        v.text("mh", s.mic_hint.clone(), strong)
+        v.text("mh", t(s.p.lang, s.mic_hint.clone()), strong)
     }
     if s.finished {
-        v.text("fin", "¡Terminaste! Volvé a empezar o subí la velocidad.", good)
+        v.text("fin", t(s.p.lang, "¡Terminaste! Volvé a empezar o subí la velocidad."), good)
     }
     // The bars: click a number to go there, the mark under it to turn the bellows.
     v.scroll("bars", ui.Box { h: .Hug }) { mut v =>
@@ -955,8 +957,8 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
                 let dir_st = v.style(ui.Style { bg: .Some(dir_color(d)), hover_bg: .Some(dir_color(d).mix_srgb(c(255u8, 255u8, 255u8), 0.2)), color: .Some(c(255u8, 255u8, 255u8)), ..cell })
                 v.col("b${b}", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
                     let label = if b < s.bar_names.len() { s.bar_names[b].clone() } else { "${b + 1}" }
-                    v.button_styled("n", label, num_st, Msg.Seek(b))
-                    v.button_styled("d", dir_mark(d), dir_st, Msg.FlipBar(b))
+                    v.button_styled("n", t(s.p.lang, label), num_st, Msg.Seek(b))
+                    v.button_styled("d", t(s.p.lang, dir_mark(d)), dir_st, Msg.FlipBar(b))
                 }
             }
         }
@@ -973,11 +975,11 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
             }
         }
         v.row("hard", ui.Box { gap: 10.0, align: .Center }) { mut v =>
-            v.text("t", "Compases con más errores: ${std.text.join(parts, ", ")}.", strong)
-            v.button_styled("dr", "Practicar el compás ${s.tl.bars[worst].measure + 1} despacio", btn_quiet, Msg.DrillBar(worst))
+            v.text("t", tf(s.p.lang, "Compases con más errores: {0}.", [std.text.join(parts, ", ")]), strong)
+            v.button_styled("dr", tf(s.p.lang, "Practicar el compás {0} despacio", ["${s.tl.bars[worst].measure + 1}"]), btn_quiet, Msg.DrillBar(worst))
         }
     }
-    v.text("legend", "Cada casilla es un compás. ⊓ abriendo, ⊔ cerrando: tocá la marca para cambiar el fuelle de ese compás.", small)
+    v.text("legend", t(s.p.lang, "Cada casilla es un compás. ⊓ abriendo, ⊔ cerrando: tocá la marca para cambiar el fuelle de ese compás."), small)
     // Notes that the keyboard does not have in the bellows chosen.
     let miss: u64 = 0
     for b in 0..s.tl.bars.len() {
@@ -986,7 +988,7 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
         }
     }
     if miss > 0 {
-        v.text("miss", "${miss} notas no existen con el fuelle elegido en su compás: se ven sin botón. Probá cambiar el fuelle de esos compases.", small)
+        v.text("miss", tf(s.p.lang, "{0} notas no existen con el fuelle elegido en su compás: se ven sin botón. Probá cambiar el fuelle de esos compases.", ["${miss}"]), small)
     }
 }
 
@@ -1223,7 +1225,7 @@ fn hear(mut s: State, buf: [i16], m: u64) {
             let k = find_key(hand, d, s.targets[t] % 1000)
             if k != NONE && key_note(hand, k, 1 - d) % 12 == m % 12 && key_note(hand, k, d) % 12 != m % 12 {
                 mistake(mut s)
-                s.mic_hint = "Escuché ${note_name(s.p.naming, m)}: es el botón correcto, pero con el fuelle al revés. Este compás va ${dir_word(d).lower()} ${dir_mark(d)}."
+                s.mic_hint = tf(s.p.lang, if d == DIR_OPEN { "Escuché {0}: es el botón correcto, pero con el fuelle al revés. Este compás va abriendo {1}." } else { "Escuché {0}: es el botón correcto, pero con el fuelle al revés. Este compás va cerrando {1}." }, [note_name(s.p.naming, m), dir_mark(d)])
                 return
             }
         }
@@ -1745,6 +1747,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
                 }
             }
         }
+        .Lang => s.p.lang = (s.p.lang + 1) % LANG_NAMES.len()
         .Tuning => {
             s.p.a4 = 1 - s.p.a4
             let _ = Bando.tuning(if s.p.a4 == 1 { 4420 } else { 4400 })

@@ -39,6 +39,8 @@ pub struct Prefs {
     sec_acc: u64 = 0
     // Tuning: 0 is A = 440 Hz, 1 is A = 442 Hz.
     a4: u64 = 0
+    // Interface language, LANG_* in i18n.blood: Spanish by default.
+    lang: u64 = 0
 }
 
 pub const LABEL_NAMES: [str; 4] = ["Nota", "Nota y octava", "Número del botón", "Nada, para memorizar"]
@@ -78,6 +80,7 @@ pub fn sanitize(p: Prefs) -> Prefs {
         streak: std.num.min(p.streak, 100000)
         total_min: p.total_min
         sec_acc: p.sec_acc % 60
+        lang: p.lang % LANG_NAMES.len()
         a4: p.a4 % 2
     }
 }

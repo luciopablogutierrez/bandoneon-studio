@@ -1,0 +1,67 @@
+namespace bando
+
+// The interface in six languages. Every visible text is written in Spanish in the code and
+// goes through `t` (or `tf` when it carries numbers or names, or `tl` for a list); the
+// translations live in i18n_data.blood, generated from i18n/strings.tsv by tools/i18n.py.
+// Note names, chord symbols and degrees (C, Do, Dm7, V7) stay the same in every language.
+
+pub const LANG_ES: u64 = 0
+pub const LANG_EN: u64 = 1
+pub const LANG_FR: u64 = 2
+pub const LANG_DE: u64 = 3
+pub const LANG_ZH: u64 = 4
+pub const LANG_JA: u64 = 5
+
+/// Each language in its own words, for the selector.
+pub const LANG_NAMES: [str; 6] = ["ES", "EN", "FR", "DE", "中文", "日本語"]
+
+/// The text `key` (in Spanish) in language `l`; the Spanish itself when there is no translation.
+pub fn t(l: u64, key: str) -> str {
+    if l == LANG_ES || l >= LANG_NAMES.len() {
+        return key.clone()
+    }
+    let n = key.len()
+    for i in 0..CAT_KEYS.len() {
+        if CAT_KEYS[i].len() == n && CAT_KEYS[i] == key {
+            let r = CAT_TR[l - 1][i].clone()
+            return if r.is_empty() { key.clone() } else { r }
+        }
+    }
+    key.clone()
+}
+
+/// Like `t`, then puts `args[0]` where the text says {0}, `args[1]` at {1}, and so on.
+pub fn tf(l: u64, key: str, args: [str]) -> str {
+    let out = t(l, key)
+    for i in 0..args.len() {
+        out = out.replace("{${i}}", args[i].clone())
+    }
+    out
+}
+
+/// `t` for every text of a list.
+pub fn tl(l: u64, keys: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for k in keys {
+        out.push(t(l, k.clone()))
+    }
+    out
+}
+
+test "texts in every language" {
+    assert(t(LANG_ES, "Cerrar") == "Cerrar")
+    assert(t(LANG_EN, "Cerrar") == "Close")
+    assert(t(LANG_DE, "Cerrar") == "Schließen")
+    assert(t(LANG_JA, "texto que no está") == "texto que no está")
+    assert(tf(LANG_ES, "Racha {0}", ["7"]) == "Racha 7")
+    for l in 1..LANG_NAMES.len() {
+        for i in 0..CAT_KEYS.len() {
+            assert(!CAT_TR[l - 1][i].is_empty())
+            // A template keeps all its blanks in every language.
+            for k in 0..3 {
+                let b = "{${k}}"
+                assert(CAT_KEYS[i].contains(b) == CAT_TR[l - 1][i].contains(b))
+            }
+        }
+    }
+}

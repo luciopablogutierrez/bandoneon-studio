@@ -23,7 +23,7 @@ A desktop app for learning the Argentine bandoneon. It shows both keyboards of a
 1. Download [`BandoneonStudio-portable.zip`](https://github.com/luciopablogutierrez/bandoneon-studio/releases/latest/download/BandoneonStudio-portable.zip) from the [latest release](https://github.com/luciopablogutierrez/bandoneon-studio/releases/latest).
 2. Unzip it anywhere and open `bandoneon-studio.exe`. To add it to the Start menu, right-click `install.ps1` > **Run with PowerShell** (no administrator rights needed; `uninstall.ps1` removes it).
 
-It runs on 64-bit Windows 10 and 11. The exe is not signed, so Windows SmartScreen may warn the first time: click **More info** > **Run anyway**. The interface is in Spanish.
+It runs on 64-bit Windows 10 and 11. The exe is not signed, so Windows SmartScreen may warn the first time: click **More info** > **Run anyway**. The interface comes in Spanish, English, French, German, Chinese and Japanese: the button next to the tuning switches language, and the app remembers your choice. The English, French and German texts follow each language's own music terms (for example *auf Zug* and *auf Druck* for the bellows in German); the Chinese and Japanese translations have not yet been reviewed by a native speaker. Note names on the buttons stay in Do Re Mi or C D E, whichever you choose.
 
 ## What it does
 
@@ -84,6 +84,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1
 | `notation.blood` | The grand staff: spelling, bars and the cursor position. |
 | `progress.blood` | The practice log: minutes per day, streak, hardest bar. |
 | `pitch.blood` | Pitch detection for the microphone (YIN) and chord notes (Goertzel on harmonics 3 to 6). |
+| `i18n.blood`, `i18n_data.blood` | The six languages: `t`, `tf` and `tl` look each Spanish text up in the catalog. `i18n_data.blood` is generated: edit `i18n/strings.tsv` and run `python tools/i18n.py build` (`extract` adds new texts from the code first). |
 | `main.blood` | The interface. |
 | `audio_win.c` | Reed synth, metronome click, microphone input, the open-file dialog, dropped files and the date. |
 
