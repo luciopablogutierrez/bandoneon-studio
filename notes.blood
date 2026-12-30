@@ -1,0 +1,52 @@
+namespace bando
+
+/// Note names. The default is Spanish solfège with sharps, as on the keyboard charts
+/// students learn from ("Do", "Do#", ... "Si"); letters ("C", "C#") are an option.
+pub const SOLFEGE: [str; 12] = ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"]
+pub const SOLFEGE_FLAT: [str; 12] = ["Do", "Reb", "Re", "Mib", "Mi", "Fa", "Solb", "Sol", "Lab", "La", "Sib", "Si"]
+pub const LETTERS: [str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+pub const LETTERS_FLAT: [str; 12] = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
+
+pub const NAMING_SOLFEGE: u64 = 0
+pub const NAMING_LETTERS: u64 = 1
+
+/// The name of a pitch class (0 = C).
+pub fn pc_name(naming: u64, pc: u64, flats: bool) -> str {
+    let p = pc % 12
+    if naming == NAMING_LETTERS {
+        if flats { LETTERS_FLAT[p].clone() } else { LETTERS[p].clone() }
+    } else {
+        if flats { SOLFEGE_FLAT[p].clone() } else { SOLFEGE[p].clone() }
+    }
+}
+
+/// The note without its octave.
+pub fn note_name(naming: u64, midi: u64) -> str {
+    pc_name(naming, midi % 12, false)
+}
+
+/// Scientific octave: middle C (MIDI 60) is octave 4, as on the keyboard charts.
+pub fn octave_of(midi: u64) -> u64 {
+    midi / 12 - 1
+}
+
+/// "Do4", "Sol#3", "C4".
+pub fn note_full(naming: u64, midi: u64) -> str {
+    "${note_name(naming, midi)}${octave_of(midi)}"
+}
+
+/// Natural notes are the white keys of a piano: handy for "only natural notes" drills.
+pub fn is_natural(midi: u64) -> bool {
+    let p = midi % 12
+    p == 0 || p == 2 || p == 4 || p == 5 || p == 7 || p == 9 || p == 11
+}
+
+test "note names" {
+    assert note_full(NAMING_SOLFEGE, 60) == "Do4"
+    assert note_full(NAMING_SOLFEGE, 57) == "La3"
+    assert note_full(NAMING_SOLFEGE, 70) == "La#4"
+    assert note_full(NAMING_LETTERS, 61) == "C#4"
+    assert pc_name(NAMING_SOLFEGE, 10, true) == "Sib"
+    assert octave_of(36) == 2
+    assert is_natural(64) && !is_natural(66)
+}

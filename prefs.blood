@@ -1,0 +1,111 @@
+namespace bando
+
+/// What the app remembers between runs, as JSON in %APPDATA%\BandoneonStudio\prefs.json.
+@derive(Copy, Eq, std.Json)
+pub struct Prefs {
+    tab: u64 = 0
+    naming: u64 = 0
+    labels: u64 = 0
+    colors: bool = true
+    other_dir: bool = false
+    speed: u64 = 100
+    metro: bool = false
+    practice: u64 = 0
+    ex_kind: u64 = 0
+    lesson: u64 = 0
+    scale_root: u64 = 0
+    scale_kind: u64 = 0
+    scale_hand: u64 = 0
+    scale_bellows: u64 = 0
+    scale_oct: u64 = 1
+    prog: u64 = 0
+    quiz_kind: u64 = 0
+    quiz_hand: u64 = 0
+    quiz_level: u64 = 0
+    // One bit per lesson finished, and the best quiz streak.
+    done: u64 = 0
+    best: u64 = 0
+    volume: u64 = 80
+    // Harmony: the key (index in CIRCLE), the mode, the accompaniment pattern, the tip shown.
+    key: u64 = 0
+    hmode: u64 = 0
+    accomp: u64 = 0
+    tip: u64 = 0
+}
+
+pub const LABEL_NAMES: [str; 4] = ["Nota", "Nota y octava", "Número del botón", "Nada, para memorizar"]
+pub const PRACTICE_NAMES: [str; 3] = ["Las dos manos", "Mano derecha", "Mano izquierda"]
+
+/// Keeps every choice inside its list, so a hand-edited or old file never breaks the app.
+pub fn sanitize(p: Prefs) -> Prefs {
+    Prefs {
+        tab: p.tab % 3
+        naming: p.naming % 2
+        labels: p.labels % LABEL_NAMES.len()
+        colors: p.colors
+        other_dir: p.other_dir
+        speed: std.num.clamp(p.speed, 30, 150)
+        metro: p.metro
+        practice: p.practice % 3
+        ex_kind: p.ex_kind % 5
+        lesson: p.lesson % lessons().len()
+        scale_root: p.scale_root % 12
+        scale_kind: p.scale_kind % SCALE_KINDS.len()
+        scale_hand: p.scale_hand % 2
+        scale_bellows: p.scale_bellows % BELLOWS_CHOICES.len()
+        scale_oct: std.num.clamp(p.scale_oct, 1, 2)
+        prog: p.prog % progressions().len()
+        quiz_kind: p.quiz_kind % QUIZ_KINDS.len()
+        quiz_hand: p.quiz_hand % 2
+        quiz_level: p.quiz_level % QUIZ_LEVELS.len()
+        done: p.done % (1 << 32)
+        best: std.num.min(p.best, 9999)
+        volume: std.num.clamp(p.volume, 0, 100)
+        key: p.key % 12
+        hmode: p.hmode % HARMONY_MODES.len()
+        accomp: p.accomp % ACCOMP_NAMES.len()
+        tip: p.tip % TIPS.len()
+    }
+}
+
+pub fn prefs_dir() -> Option<str> needs { std.sys.Env } {
+    let .Some(base) = std.sys.Env.var("APPDATA") else { return .None }
+    .Some(std.path.join(base, "BandoneonStudio"))
+}
+
+pub fn load_prefs_from(dir: str) -> Prefs needs { std.sys.Fs } {
+    let path = std.path.join(dir, "prefs.json")
+    try {
+        let text = std.sys.Fs.read_text(path)?
+        sanitize(std.json.decode<Prefs>(text)?)
+    } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } => Prefs {}
+    }
+}
+
+pub fn save_prefs_to(dir: str, p: Prefs) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text(std.path.join(dir, "prefs.json"), std.json.encode(p))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+test "preferences survive a save and a load" {
+    provide { std.sys.MemFs } {
+        let p = Prefs { tab: 2, naming: 1, speed: 70, lesson: 3, done: 5 }
+        assert save_prefs_to("/cfg/BandoneonStudio", p)
+        assert load_prefs_from("/cfg/BandoneonStudio") == p
+        assert load_prefs_from("/nowhere") == Prefs {}
+    }
+}
+
+test "bad values fall back to safe ones" {
+    let p = sanitize(Prefs { tab: 7, speed: 999, lesson: 99, scale_root: 13 })
+    assert p.tab == 1
+    assert p.speed == 150
+    assert p.lesson < lessons().len()
+    assert p.scale_root == 1
+}

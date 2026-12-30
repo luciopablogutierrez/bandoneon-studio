@@ -1,0 +1,254 @@
+namespace bando
+
+/// The guided path: short steps, each one idea, in the order the methods suggest
+/// (central register first, one or two keys, opening before closing, melody, then harmony,
+/// then both, then new keys).
+pub const LESSON_MELODY: u64 = 0
+pub const LESSON_SCALE: u64 = 1
+pub const LESSON_CHORDS: u64 = 2
+
+pub struct Lesson {
+    title: str
+    goal: str
+    tip: str
+    kind: u64
+    hand: u64
+    // For melodies: steps and lengths in eighths; bellows BELLOWS_CHOICES.
+    steps: Vec<u64>
+    lens: Vec<u64>
+    bellows: u64
+    beats: u64 = 4
+    bpm: f64 = 60.0
+    // For scales: root, kind (SCALE_KINDS), octaves.
+    root: u64 = 0
+    scale: u64 = 0
+    octaves: u64 = 1
+    // For chords: the index in progressions().
+    prog: u64 = 0
+    // Show the C major fingers from the charts.
+    fingers: bool = false
+    // Bellows per bar as the method writes it (A, C, A...); empty: from `bellows`.
+    bar_dirs: Vec<u64> = []
+}
+
+priv fn n(name: str) -> u64 {
+    // "C4", "F#5": a note in scientific pitch.
+    let pc = match name.byte(0) {
+        67 => 0u64
+        68 => 2
+        69 => 4
+        70 => 5
+        71 => 7
+        65 => 9
+        _ => 11
+    }
+    let i: u64 = 1
+    if name.byte(1) == 35 {
+        pc += 1
+        i = 2
+    }
+    let oct = std.num.parse_u64(name[i..name.len()].clone()) ?? 4
+    pc + (oct + 1) * 12
+}
+
+priv fn notes(list: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for w in list.split(" ") {
+        if w == "-" {
+            out.push(0)
+        } else if !w.is_empty() {
+            out.push(n(w))
+        }
+    }
+    out
+}
+
+priv fn lens(list: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for w in list.split(" ") {
+        if !w.is_empty() {
+            out.push(std.num.parse_u64(w) ?? 2)
+        }
+    }
+    out
+}
+
+pub fn lessons() -> Vec<Lesson> {
+    [
+        Lesson {
+            title: "1. Botones que no cambian"
+            goal: "Seis botones de la mano derecha suenan igual abriendo y cerrando."
+            tip: "Probá abrir y cerrar el fuelle con cada uno: la nota no cambia. Son tu lugar seguro."
+            kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: BELLOWS_MIXED
+            steps: notes("A3 A#3 B3 D#4 F4 F5 F4 D#4 B3 A#3 A3"), lens: [], bpm: 56.0
+        },
+        Lesson {
+            title: "2. Do mayor abriendo, mano derecha"
+            goal: "La primera escala, en el registro central, del Do4 al Do5."
+            tip: "Seguí los números de los dedos: 2 es el índice y 5 el meñique. El pulgar no toca."
+            kind: LESSON_SCALE, hand: HAND_RIGHT, bellows: DIR_OPEN, steps: [], lens: [], bpm: 60.0, root: 0, scale: 0, fingers: true
+        },
+        Lesson {
+            title: "3. Do mayor cerrando, mano derecha"
+            goal: "La misma escala con el fuelle cerrando: otros botones, la misma música."
+            tip: "Fijate cuáles botones repiten y cuáles cambian de lugar."
+            kind: LESSON_SCALE, hand: HAND_RIGHT, bellows: DIR_CLOSE, steps: [], lens: [], bpm: 60.0, root: 0, scale: 0, fingers: true
+        },
+        Lesson {
+            title: "4. Intervalos desde Do"
+            goal: "Del Do4 a cada nota de la escala, en blancas, cambiando el fuelle cada dos compases."
+            tip: "Apretá la válvula del aire con el pulgar, suave, y no la sueltes en toda la lección."
+            kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: DIR_OPEN
+            steps: notes("C4 D4 C4 E4 C4 F4 C4 G4 C4 A4 C4 B4 C4 C5")
+            lens: lens("4 4 4 4 4 4 4 4 4 4 4 4 4 4"), bpm: 72.0
+            bar_dirs: [DIR_OPEN, DIR_OPEN, DIR_CLOSE, DIR_CLOSE, DIR_OPEN, DIR_OPEN, DIR_CLOSE]
+        },
+        Lesson {
+            title: "5. Estrellita"
+            goal: "Una canción en Sol mayor, cambiando el fuelle cada dos compases."
+            tip: "Mirá la barra de compases: ⊓ abriendo, ⊔ cerrando. Cambiá justo en la línea de compás."
+            kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: DIR_OPEN, beats: 2
+            steps: notes("G4 G4 D5 D5 E5 E5 D5 C5 C5 B4 B4 A4 A4 G4 D5 D5 C5 C5 B4 B4 A4 D5 D5 C5 C5 B4 B4 A4 G4 G4 D5 D5 E5 E5 D5 C5 C5 B4 B4 A4 A4 G4")
+            lens: lens("1 1 1 1 1 1 2 1 1 1 1 1 1 2 1 1 1 1 1 1 2 1 1 1 1 1 1 2 1 1 1 1 1 1 2 1 1 1 1 1 1 2"), bpm: 80.0
+            bar_dirs: [DIR_OPEN, DIR_OPEN, DIR_CLOSE, DIR_CLOSE, DIR_OPEN, DIR_OPEN, DIR_CLOSE, DIR_CLOSE, DIR_OPEN, DIR_OPEN, DIR_CLOSE, DIR_CLOSE]
+        },
+        Lesson {
+            title: "6. Oda a la alegría"
+            goal: "Una melodía entera en Do mayor, abriendo, con la mano derecha."
+            tip: "Cantala antes de tocarla. Si una nota no sale, usala de referencia y seguí."
+            kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: DIR_OPEN
+            steps: notes("E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4 D4 D4 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4 C4 C4")
+            lens: lens("2 2 2 2 2 2 2 2 2 2 2 2 3 1 4 2 2 2 2 2 2 2 2 2 2 2 2 3 1 4"), bpm: 72.0
+        },
+        Lesson {
+            title: "7. Cumpleaños feliz"
+            goal: "Un vals en tres tiempos, abriendo."
+            tip: "Las dos corcheas del principio entran antes del primer tiempo: contá un, dos, y entrá."
+            kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: DIR_OPEN, beats: 3
+            steps: notes("- G4 G4 A4 G4 C5 B4 G4 G4 A4 G4 D5 C5 G4 G4 G5 E5 C5 C5 B4 A4 F5 F5 E5 C5 D5 C5")
+            lens: lens("4 1 1 2 2 2 4 1 1 2 2 2 4 1 1 2 2 1 1 2 2 1 1 2 2 2 6"), bpm: 84.0
+        },
+        Lesson {
+            title: "8. Do mayor abriendo, mano izquierda"
+            goal: "La mano izquierda, del Do3 al Do4."
+            tip: "En la izquierda los botones no siguen el orden de la derecha: miralos con calma."
+            kind: LESSON_SCALE, hand: HAND_LEFT, bellows: DIR_OPEN, steps: [], lens: [], bpm: 56.0, root: 0, scale: 0, fingers: true
+        },
+        Lesson {
+            title: "9. Do mayor cerrando, mano izquierda"
+            goal: "La izquierda con el fuelle cerrando."
+            tip: "Cerrando no hay Do2 ni La4: por eso esta escala va del Do3 al Do4."
+            kind: LESSON_SCALE, hand: HAND_LEFT, bellows: DIR_CLOSE, steps: [], lens: [], bpm: 56.0, root: 0, scale: 0, fingers: true
+        },
+        Lesson {
+            title: "10. Primeros acordes: Re menor y La7"
+            goal: "Bajo y acorde con la mano izquierda, en marcato de cuatro."
+            tip: "El bajo va en el 1 y en el 3; el acorde en cada tiempo, corto y parejo."
+            kind: LESSON_CHORDS, hand: HAND_LEFT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 66.0, prog: 0
+        },
+        Lesson {
+            title: "11. El círculo pequeño"
+            goal: "Rem, Sol7, Do y La7: los cuatro acordes con los que se recorre medio tango."
+            tip: "Primero solo la armonía; cuando salga sola, cantá una melodía encima."
+            kind: LESSON_CHORDS, hand: HAND_LEFT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 66.0, prog: 10
+        },
+        Lesson {
+            title: "12. Tres acordes: Felicia"
+            goal: "Tónica, subdominante y dominante en Re menor."
+            tip: "Escuchá cómo el A7 pide volver al Dm: tensión y reposo."
+            kind: LESSON_CHORDS, hand: HAND_LEFT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 66.0, prog: 2
+        },
+        Lesson {
+            title: "13. Noche de paz"
+            goal: "Un vals lento en Do mayor, cambiando el fuelle en cada compás."
+            tip: "Respirá con el fuelle: cada compás es una ida o una vuelta, sin cortar el sonido."
+            kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: DIR_OPEN, beats: 3
+            steps: notes("G4 A4 G4 E4 G4 A4 G4 E4 D5 D5 B4 C5 C5 G4 A4 A4 C5 B4 A4 G4 A4 G4 E4 A4 A4 C5 B4 A4 G4 A4 G4 E4 D5 D5 F5 D5 B4 C5 E5 C5 G4 E4 G4 F4 D4 C4")
+            lens: lens("3 1 2 6 3 1 2 6 4 2 6 4 2 6 4 2 3 1 2 3 1 2 6 4 2 3 1 2 3 1 2 6 4 2 3 1 2 6 6 3 1 2 3 1 2 12"), bpm: 76.0
+            bar_dirs: [DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE]
+        },
+        Lesson {
+            title: "14. La menor armónica"
+            goal: "La escala que da el color del tango en modo menor."
+            tip: "El Sol# es la sensible: tira hacia el La. Entre Fa y Sol# hay un salto de tono y medio."
+            kind: LESSON_SCALE, hand: HAND_RIGHT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 60.0, root: 9, scale: 2
+        },
+        Lesson {
+            title: "15. Sol mayor"
+            goal: "Transportar: la misma escala desde Sol, con un Fa#."
+            tip: "No la leas: buscala de oído, sabiendo que todo está una quinta más arriba."
+            kind: LESSON_SCALE, hand: HAND_RIGHT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 60.0, root: 7, scale: 0
+        },
+        Lesson {
+            title: "16. Re menor armónica"
+            goal: "La tonalidad más tocada del tango, con su Sib y su Do#."
+            tip: "Vale la pena quedarse acá un tiempo: muchos tangos viven en Re menor."
+            kind: LESSON_SCALE, hand: HAND_RIGHT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 60.0, root: 2, scale: 2
+        },
+        Lesson {
+            title: "17. La cumparsita, la armonía"
+            goal: "Los acordes de la parte A, en Sol menor."
+            tip: "Cuando la tengas, cantá la melodía encima mientras marcás."
+            kind: LESSON_CHORDS, hand: HAND_LEFT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 70.0, prog: 7
+        },
+        Lesson {
+            title: "18. Escala cromática"
+            goal: "Todos los botones de la derecha, de a medio tono."
+            tip: "Despacio y parejo: es el mejor ejercicio para conocer el mapa entero."
+            kind: LESSON_SCALE, hand: HAND_RIGHT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 72.0, root: 0, scale: 3
+        },
+    ]
+}
+
+/// The finger the charts give for `hand`'s button `i` in C major, going `dir`; 0 when none.
+pub fn c_finger(hand: u64, i: u64, dir: u64) -> u64 {
+    if hand == HAND_RIGHT {
+        if dir == DIR_OPEN { RIGHT_CFING_OPEN[i] } else { RIGHT_CFING_CLOSE[i] }
+    } else {
+        if dir == DIR_OPEN { LEFT_CFING_OPEN[i] } else { LEFT_CFING_CLOSE[i] }
+    }
+}
+
+pub fn key_number(hand: u64, i: u64) -> str {
+    if hand == HAND_RIGHT { RIGHT_NUMS[i].clone() } else { LEFT_NUMS[i].clone() }
+}
+
+test "every lesson can be played on the keyboard" {
+    let ls = lessons()
+    assert ls.len() == 18
+    for l in ls {
+        if l.kind == LESSON_MELODY {
+            assert l.lens.len() == 0 || l.lens.len() == l.steps.len()
+            let tl = exercise_timeline(l.steps, l.lens, l.hand, l.beats, l.bpm)
+            if l.bar_dirs.len() > 0 {
+                assert l.bar_dirs.len() == tl.bars.len()
+                for b in 0..tl.bars.len() {
+                    assert missing_in(tl, b, l.bar_dirs[b]) == 0
+                }
+            } else {
+                let dirs = note_dirs(l.steps, l.hand, l.bellows)
+                for i in 0..l.steps.len() {
+                    if l.steps[i] > 0 {
+                        assert find_key(l.hand, dirs[i], l.steps[i]) != NONE
+                    }
+                }
+            }
+        } else if l.kind == LESSON_SCALE {
+            let ns = scale_notes(l.root, l.scale, l.hand, l.octaves)
+            let dirs = note_dirs(ns, l.hand, l.bellows)
+            for i in 0..ns.len() {
+                assert find_key(l.hand, dirs[i], ns[i]) != NONE
+            }
+        }
+    }
+}
+
+test "the C major fingers cover the scale" {
+    for d in 0..2u64 {
+        for m in [60u64, 62, 64, 65, 67, 69, 71, 72] {
+            let k = find_key(HAND_RIGHT, d, m)
+            assert k != NONE && c_finger(HAND_RIGHT, k, d) >= 2
+        }
+    }
+    assert key_number(HAND_RIGHT, find_key(HAND_RIGHT, DIR_OPEN, 60)) == "*"
+}

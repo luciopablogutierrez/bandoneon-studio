@@ -1,0 +1,1506 @@
+namespace bando
+
+/// The version shown in About; keep it equal to package.blood's and to the release tag.
+const APP_VERSION: str = "1.0.0"
+
+const TAB_KEYS: u64 = 0
+const TAB_SCORE: u64 = 1
+const TAB_EX: u64 = 2
+
+const EX_LESSONS: u64 = 0
+const EX_SCALES: u64 = 1
+const EX_CHORDS: u64 = 2
+const EX_HARMONY: u64 = 3
+const EX_QUIZ: u64 = 4
+
+const BTN: f32 = 44.0
+const TICK: std.time.Duration = std.time.Duration { ns: 16000000 }
+const MIC_POLL: std.time.Duration = std.time.Duration { ns: 60000000 }
+
+/// Sound, clock, file dialog and microphone, in audio_win.c.
+extern service Bando {
+    fn note(midi: i32, ms: i32, gain: i32) -> i32 = "bando_note"
+    fn stop() -> i32 = "bando_stop"
+    fn click(accent: i32) -> i32 = "bando_click"
+    fn volume(pct: i32) -> i32 = "bando_volume"
+    fn clock_us() -> i64 = "bando_clock_us"
+    fn open_dialog(mut out: [u8]) -> i32 = "bando_open_dialog"
+    fn mic_start() -> i32 = "bando_mic_start"
+    fn mic_stop() -> i32 = "bando_mic_stop"
+    fn mic_read(mut out: [i16]) -> i32 = "bando_mic_read"
+    fn mic_level() -> i32 = "bando_mic_level"
+}
+
+@derive(Copy, Eq)
+pub enum Msg {
+    Tab(u64)
+    Naming
+    Colors
+    OtherDir
+    Labels(u64)
+    Flip
+    Press(u64, u64)
+    Unflash(u64)
+    Open
+    Part(u64)
+    Play
+    Stop
+    Tick(u64)
+    Slower
+    Faster
+    Seek(u64)
+    FlipBar(u64)
+    AutoDirs
+    Loop
+    Metro
+    Practice(u64)
+    Wait
+    Mic
+    MicPoll(u64)
+    ExKind(u64)
+    Lesson(u64)
+    ScaleRoot(u64)
+    ScaleKind(u64)
+    ScaleHand(u64)
+    ScaleBellows(u64)
+    ScaleOct(u64)
+    Prog(u64)
+    QuizKind(u64)
+    QuizHand(u64)
+    QuizLevel(u64)
+    QuizNext
+    QuizName(u64)
+    VolDown
+    VolUp
+    About
+    Key(u64)
+    HMode(u64)
+    HScale
+    HDegree(u64)
+    HCad(u64)
+    Accomp(u64)
+    NextTip
+}
+
+pub struct State {
+    p: Prefs = Prefs {}
+    // Bellows shown on the keyboard when nothing plays.
+    dir: u64 = DIR_OPEN
+    about: bool = false
+    // A button just pressed: hand * 1000 + button, how it went (0 heard, 1 right, 2 wrong).
+    flash: u64 = NONE
+    flash_kind: u64 = 0
+    flash_gen: u64 = 0
+    // The score.
+    score: Score = Score.empty()
+    file: str = ""
+    error: str = ""
+    part: u64 = 0
+    // What the player plays: a score or an exercise.
+    tl: Timeline = Timeline.empty()
+    dirs: Vec<u64> = []
+    bar_names: Vec<str> = []
+    title: str = ""
+    fingers: bool = false
+    // Exercise hand (for the keyboard dimming and the quiz); NONE: both.
+    focus: u64 = NONE
+    // Playback: running, timer generation, the clock at position 0, position in seconds at
+    // 100 % speed, next event to sound, the last metronome beat.
+    playing: bool = false
+    gen: u64 = 0
+    t0_us: i64 = 0
+    pos: f64 = 0.0
+    next_ev: u64 = 0
+    last_beat: u64 = NONE
+    loop_on: bool = false
+    loop_a: u64 = 0
+    loop_b: u64 = 0
+    // Wait mode: the player stops at each note of the hands you practise until you press it.
+    wait: bool = false
+    waiting: bool = false
+    wait_t: f64 = 0.0
+    targets: Vec<u64> = []
+    hit: Vec<bool> = []
+    finished: bool = false
+    // Microphone.
+    mic_on: bool = false
+    mic_failed: bool = false
+    mic_gen: u64 = 0
+    mic_note: u64 = NONE
+    mic_same: u64 = 0
+    // Quiz: the button asked (NONE: none), its bellows, the note for "where is", the result
+    // (0 none yet, 1 right, 2 wrong), right answers, questions, streak.
+    quiz_key: u64 = NONE
+    quiz_dir: u64 = DIR_OPEN
+    quiz_midi: u64 = 0
+    quiz_result: u64 = 0
+    quiz_ok: u64 = 0
+    quiz_total: u64 = 0
+    quiz_streak: u64 = 0
+    seed: u64 = 7
+    prefs_failed: bool = false
+}
+
+// ---- Colours (the "Hum" direction: cream paper, blue-black ink, pear for action, blue for
+// opening, coral for closing, mint for what went right). -----------------------------------
+
+fn c(r: u8, g: u8, b: u8) -> ui.Color {
+    ui.Color.srgb(r, g, b, 1.0)
+}
+
+fn paper() -> ui.Color { c(247u8, 245u8, 236u8) }
+fn paper2() -> ui.Color { c(240u8, 237u8, 224u8) }
+fn paper3() -> ui.Color { c(230u8, 225u8, 209u8) }
+fn card_bg() -> ui.Color { c(252u8, 251u8, 246u8) }
+fn ink() -> ui.Color { c(18u8, 22u8, 28u8) }
+fn ink2() -> ui.Color { c(39u8, 44u8, 50u8) }
+fn muted() -> ui.Color { c(86u8, 91u8, 99u8) }
+fn rule_c() -> ui.Color { c(215u8, 212u8, 201u8) }
+fn pear() -> ui.Color { c(247u8, 210u8, 26u8) }
+fn pear_deep() -> ui.Color { c(201u8, 160u8, 0u8) }
+fn open_c() -> ui.Color { c(0u8, 100u8, 190u8) }
+fn close_c() -> ui.Color { c(211u8, 58u8, 60u8) }
+fn mint() -> ui.Color { c(112u8, 224u8, 147u8) }
+fn mint_deep() -> ui.Color { c(0u8, 113u8, 62u8) }
+fn edge() -> ui.Color { c(210u8, 198u8, 170u8) }
+
+/// The octave colours of the keyboard charts students learn from: violet 2, orange 3,
+/// green 4, pink 5, blue 6 (softened for the paper).
+fn octave_color(o: u64) -> ui.Color {
+    match o {
+        2 => c(196u8, 184u8, 240u8)
+        3 => c(250u8, 196u8, 160u8)
+        4 => c(166u8, 232u8, 214u8)
+        5 => c(244u8, 190u8, 228u8)
+        6 => c(170u8, 206u8, 244u8)
+        _ => c(236u8, 232u8, 220u8)
+    }
+}
+
+fn dir_color(d: u64) -> ui.Color {
+    if d == DIR_CLOSE { close_c() } else { open_c() }
+}
+
+fn dir_word(d: u64) -> str {
+    if d == DIR_CLOSE { "Cerrando" } else { "Abriendo" }
+}
+
+fn dir_mark(d: u64) -> str {
+    if d == DIR_CLOSE { "⊔" } else { "⊓" }
+}
+
+// ---- Helpers ----------------------------------------------------------------------------
+
+@derive(Copy)
+struct SegLook {
+    track: ui.StyleId
+    on: ui.StyleId
+    off: ui.StyleId
+}
+
+fn segs(mut v: ui.View<Msg>, key: str, labels: [str], choice: u64, look: SegLook, pick: |u64| -> Msg) {
+    v.row(key, ui.Box { w: .Hug, gap: 2.0, align: .Center, style: look.track }) { mut v =>
+        for i in 0..labels.len() {
+            v.button_styled("o${i}", labels[i].clone(), if i == choice { look.on } else { look.off }, pick(i))
+        }
+    }
+}
+
+fn row_label(mut v: ui.View<Msg>, text: str, st: ui.StyleId) {
+    v.col("l", ui.Box { w: .Fixed { pt: 120.0 } }) { mut v => v.text("t", text, st) }
+}
+
+fn bit(x: u64, b: u64) -> bool {
+    (x >> b) % 2 == 1
+}
+
+/// The bellows at the play position.
+fn cur_dir(s: State) -> u64 {
+    if s.tl.bars.len() == 0 || s.dirs.len() == 0 {
+        return s.dir
+    }
+    let b = bar_at(s.tl, s.pos)
+    if b < s.dirs.len() { s.dirs[b] } else { s.dir }
+}
+
+/// Whether the person practises `hand` (its notes are awaited in wait mode).
+fn practises(s: State, hand: u64) -> bool {
+    s.p.practice == 0 || (s.p.practice == 1 && hand == HAND_RIGHT) || (s.p.practice == 2 && hand == HAND_LEFT)
+}
+
+/// Bars until the bellows turns, from the current one; NONE when it does not.
+fn bars_to_turn(s: State) -> u64 {
+    if s.dirs.len() == 0 {
+        return NONE
+    }
+    let b = bar_at(s.tl, s.pos)
+    let d = cur_dir(s)
+    for k in (b + 1)..s.dirs.len() {
+        if s.dirs[k] != d {
+            return k - b
+        }
+    }
+    NONE
+}
+
+fn key_label(s: State, hand: u64, i: u64, dir: u64) -> str {
+    let m = key_note(hand, i, dir)
+    match s.p.labels {
+        0 => note_name(s.p.naming, m)
+        1 => note_full(s.p.naming, m)
+        2 => key_number(hand, i)
+        _ => ""
+    }
+}
+
+// ---- The keyboard -------------------------------------------------------------------------
+
+/// What each button shows now, packed per button: 0 idle, 1 sounding, 2 to press (wait),
+/// 3 pressed right, 4 coming next, 5 wrong press, 6 quiz question.
+fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
+    let out: Vec<u64> = Vec.filled(key_count(hand), 0)
+    let n = s.tl.evs.len()
+    if n > 0 && (s.playing || s.waiting || s.pos > 0.0) {
+        // Sounding now: look back from the next event.
+        let k = std.num.min(s.next_ev, n)
+        let back: u64 = 0
+        while k > 0 && back < 64 {
+            k -= 1
+            back += 1
+            let e = s.tl.evs[k]
+            if e.t <= s.pos + 0.001 && s.pos < e.t + e.dur && !(s.waiting && std.f64.abs(e.t - s.wait_t) < 0.02) {
+                let at = find_any(e.hand, dir, e.midi)
+                if at != NONE && at / 1000 == hand {
+                    out[at % 1000] = 1
+                }
+            }
+        }
+        // Coming next: the next onset (its own bar's bellows).
+        if s.next_ev < n && !s.waiting {
+            let t_next = s.tl.evs[s.next_ev].t
+            let j = s.next_ev
+            while j < n && s.tl.evs[j].t < t_next + 0.02 {
+                let e = s.tl.evs[j]
+                let bd = if e.bar < s.dirs.len() { s.dirs[e.bar] } else { dir }
+                if bd == dir {
+                    let at = find_any(e.hand, dir, e.midi)
+                    if at != NONE && at / 1000 == hand && out[at % 1000] == 0 {
+                        out[at % 1000] = 4
+                    }
+                }
+                j += 1
+            }
+        }
+    }
+    if s.waiting {
+        for t in 0..s.targets.len() {
+            let tg = s.targets[t]
+            let at = find_any(tg / 1000, dir, tg % 1000)
+            if at != NONE && at / 1000 == hand {
+                out[at % 1000] = if s.hit[t] { 3 } else { 2 }
+            }
+        }
+    }
+    if s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.quiz_key != NONE && s.p.quiz_kind == 0 && hand == s.p.quiz_hand {
+        out[s.quiz_key] = 6
+    }
+    if s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.quiz_result == 1 && s.p.quiz_kind == 1 && hand == s.p.quiz_hand {
+        let k = find_key(hand, s.quiz_dir, s.quiz_midi)
+        if k != NONE {
+            out[k] = 3
+        }
+    }
+    if s.flash != NONE && s.flash / 1000 == hand {
+        out[s.flash % 1000] = if s.flash_kind == 2 { 5 } else if s.flash_kind == 1 { 3 } else { 1 }
+    }
+    out
+}
+
+fn paint_grille(mut c: ui.canvas.Ctx, w: f32, h: f32) {
+    // The fretwork behind the buttons: a few soft arcs, like the instrument's grille.
+    let ink = ui.Color.srgb(120u8, 100u8, 70u8, 0.10)
+    for k in 0..6u64 {
+        let y = h * 0.18 + k.to_f32() * h * 0.14
+        c.quad_bezier(ui.canvas.Pt.new(18.0, y + 30.0), ui.canvas.Pt.new(w * 0.5, y - 40.0), ui.canvas.Pt.new(w - 18.0, y + 30.0), ui.canvas.StrokeStyle { width: 1.5, ink: ink })
+    }
+}
+
+fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
+    let w = chart_w(hand)
+    let h = chart_h(hand)
+    let states = key_states(s, hand, dir)
+    let dim = s.focus != NONE && s.focus != hand
+    let quiz_find = s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_kind == 1 && s.quiz_key != NONE
+    let quiz_name = s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_kind == 0
+    let base = ui.Style { corners: .Circle, font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(ink()), border_w: 1.0, border: .Some(edge()), shadow_blur: 3.0, shadow_dy: 2.0, shadow_alpha: 0.22, animate: true }
+    let small = v.style(ui.Style { font: ui.Font.sized(9.0, ui.FACE_REGULAR), color: .Some(ink2()) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
+    let label_on = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(c(255u8, 255u8, 255u8)) })
+    v.stack("kb${hand}", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
+        v.canvas_static("grille${hand}", ui.Size { w: w, h: h }) { mut cv => paint_grille(mut cv, w, h) }
+        for i in 0..key_count(hand) {
+            let k = key_of(hand, i)
+            let m = key_note(hand, i, dir)
+            let st = states[i]
+            // In the "where is it" quiz the buttons are blank until the answer.
+            let hide = (quiz_find && st != 3) || (quiz_name && hand == s.p.quiz_hand && s.quiz_result == 0)
+            let fill = if st == 1 {
+                dir_color(dir)
+            } else if st == 2 || st == 6 {
+                pear()
+            } else if st == 3 {
+                mint()
+            } else if st == 5 {
+                close_c()
+            } else if s.p.colors {
+                octave_color(octave_of(m))
+            } else {
+                card_bg()
+            }
+            let ring = if st == 4 { dir_color(dir) } else if st == 2 || st == 6 { pear_deep() } else { edge() }
+            let bst = v.style(ui.Style {
+                bg: .Some(fill)
+                hover_bg: .Some(fill.mix_srgb(c(255u8, 255u8, 255u8), 0.35))
+                border_w: if st == 4 { 3.0 } else if st == 2 || st == 6 { 3.0 } else { 1.0 }
+                border: .Some(ring)
+                scale: if st == 1 || st == 2 || st == 3 || st == 6 { 1.14 } else { 1.0 }
+                opacity: if dim { 0.45 } else { 1.0 }
+                shadow_blur: if st == 1 { 10.0 } else { 3.0 }
+                shadow_alpha: if st == 1 { 0.35 } else { 0.22 }
+                ..base
+            })
+            let text = if hide { "" } else { key_label(s, hand, i, dir) }
+            let second = if hide {
+                ""
+            } else if s.fingers && c_finger(hand, i, dir) > 0 {
+                "dedo ${c_finger(hand, i, dir)}"
+            } else if s.p.other_dir && !same_both_ways(hand, i) {
+                "${dir_mark(1 - dir)} ${note_name(s.p.naming, key_note(hand, i, 1 - dir))}"
+            } else {
+                ""
+            }
+            v.col("p${i}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: k.x - BTN * 0.5, top: k.y - BTN * 0.5, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                v.col("b", ui.Box { w: .Fixed { pt: BTN }, h: .Fixed { pt: BTN }, align: .Center, justify: .Center, style: bst }) { mut v =>
+                    v.on_click(Msg.Press(hand, i))
+                    v.text("n", text, if st == 1 || st == 5 { label_on } else { label_st })
+                    if !second.is_empty() {
+                        v.text("o", second, small)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- Drawing ----------------------------------------------------------------------------
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let app_style = v.style(ui.Style { bg: .Some(paper()) })
+    let bar_style = v.style(ui.Style { bg: .Some(paper2()), pad: ui.Insets.xy(24.0, 10.0) })
+    let page_style = v.style(ui.Style { pad: ui.Insets.xy(24.0, 16.0) })
+    let rule = v.style(ui.Style { bg: .Some(rule_c()) })
+    let card = v.style(ui.Style { bg: .Some(card_bg()), border_w: 1.0, border: .Some(rule_c()), radius: 20.0, pad: ui.Insets.xy(18.0, 14.0), shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: 0.10 })
+    let title = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
+    let h2 = v.style(ui.Style { font: ui.Font.sized(16.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
+    let body = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_REGULAR), color: .Some(ink2()) })
+    let small = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(muted()) })
+    let strong = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
+    let good = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), color: .Some(mint_deep()) })
+    let bad = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), color: .Some(close_c()) })
+    let heart = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), color: .Some(close_c()) })
+    let btn = ui.Style { radius: 14.0, pad: ui.Insets.xy(16.0, 9.0), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), animate: true }
+    let btn_primary = v.style(ui.Style { bg: .Some(pear()), hover_bg: .Some(c(250u8, 222u8, 90u8)), pressed_bg: .Some(pear_deep()), color: .Some(ink()), border_w: 1.0, border: .Some(pear_deep()), shadow_blur: 6.0, shadow_dy: 3.0, shadow_alpha: 0.25, ..btn })
+    let btn_quiet = v.style(ui.Style { bg: .Some(card_bg()), hover_bg: .Some(paper2()), pressed_bg: .Some(paper3()), color: .Some(ink()), border_w: 1.0, border: .Some(edge()), ..btn })
+    let btn_on = v.style(ui.Style { bg: .Some(ink()), hover_bg: .Some(ink2()), color: .Some(paper()), border_w: 1.0, border: .Some(ink()), ..btn })
+    let seg_opt = ui.Style { radius: 11.0, pad: ui.Insets.xy(12.0, 6.0), font: ui.Font.sized(14.0, ui.FACE_REGULAR), animate: true }
+    let look = SegLook {
+        track: v.style(ui.Style { bg: .Some(paper2()), border_w: 1.0, border: .Some(rule_c()), radius: 14.0, pad: ui.Insets.xy(3.0, 3.0) })
+        on: v.style(ui.Style { bg: .Some(ink()), hover_bg: .Some(ink2()), color: .Some(paper()), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), ..seg_opt })
+        off: v.style(ui.Style { bg: .Some(paper2()), hover_bg: .Some(paper3()), color: .Some(ink2()), ..seg_opt })
+    }
+    let tab = ui.Style { radius: 12.0, pad: ui.Insets.xy(16.0, 8.0), animate: true }
+    let tab_on = v.style(ui.Style { bg: .Some(ink()), hover_bg: .Some(ink2()), color: .Some(paper()), font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), ..tab })
+    let tab_off = v.style(ui.Style { bg: .Some(paper2()), hover_bg: .Some(paper3()), color: .Some(ink2()), font: ui.Font.sized(15.0, ui.FACE_REGULAR), ..tab })
+    let logo = v.style(ui.Style { corners: .Circle, bg: .Some(pear()), border_w: 2.0, border: .Some(ink()) })
+    let dir = cur_dir(s)
+    let dir_pill = v.style(ui.Style { bg: .Some(dir_color(dir)), color: .Some(c(255u8, 255u8, 255u8)), font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD), radius: 18.0, pad: ui.Insets.xy(22.0, 10.0), hover_bg: .Some(dir_color(dir).mix_srgb(c(255u8, 255u8, 255u8), 0.15)), shadow_blur: 10.0, shadow_dy: 4.0, shadow_alpha: 0.25, animate: true })
+    let swatch = ui.Style { corners: .Circle, border_w: 1.0, border: .Some(edge()) }
+
+    v.col("app", ui.Box { h: .Fill, style: app_style }) { mut v =>
+        v.key(.Space, ui.Mods {}, if s.p.tab == TAB_KEYS { Msg.Flip } else { Msg.Play })
+        // Top bar.
+        v.row("top", ui.Box { align: .Center, gap: 10.0, style: bar_style }) { mut v =>
+            v.col("logo", ui.Box { w: .Fixed { pt: 30.0 }, h: .Fixed { pt: 30.0 }, align: .Center, justify: .Center, style: logo }) { mut v =>
+                v.text("m", dir_mark(DIR_OPEN), strong)
+            }
+            v.text("name", "Bandoneón Studio", h2)
+            v.spacer("g", .Fixed { pt: 18.0 }, .Fixed { pt: 4.0 })
+            let tabs = ["Teclado", "Partitura", "Ejercicios"]
+            for i in 0..3u64 {
+                v.button_styled("tab${i}", tabs[i].clone(), if s.p.tab == i { tab_on } else { tab_off }, Msg.Tab(i))
+            }
+            v.space()
+            v.button_styled("naming", if s.p.naming == NAMING_SOLFEGE { "Do Re Mi" } else { "C D E" }, btn_quiet, Msg.Naming)
+            v.button_styled("vd", "−", btn_quiet, Msg.VolDown)
+            v.text("vol", "Volumen ${s.p.volume}", small)
+            v.button_styled("vu", "+", btn_quiet, Msg.VolUp)
+            v.button_styled("about", "Acerca de", if s.about { btn_on } else { btn_quiet }, Msg.About)
+        }
+        v.col("rule", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { mut _v => }
+        v.scroll("page", ui.Box { h: .Fill, style: page_style }) { mut v =>
+        v.col("root", ui.Box { gap: 16.0 }) { mut v =>
+            if s.about {
+                v.col("about", ui.Box { gap: 8.0, style: card }) { mut v =>
+                    v.row("t", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                        v.text("n", "Bandoneón Studio ${APP_VERSION}", h2)
+                        v.space()
+                        v.button_styled("x", "Cerrar", btn_quiet, Msg.About)
+                    }
+                    v.text("what", "Para aprender el bandoneón de 142 voces: los dos teclados abriendo y cerrando, partituras MusicXML que te muestran qué botón apretar y ejercicios guiados.", body)
+                    v.row("sign", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                        v.text("a", "Hecho con", strong)
+                        v.text("h", "♥", heart)
+                        v.text("b", "y un bandoneón por Lucio Gutierrez @luciopabloguti y Diego Douineau @diego.doui", strong)
+                    }
+                    v.text("data", "Mapa del teclado: Rheinische Tonlage de 142 voces, cotejado con las láminas de Dave Ludlow, Ignacio Irigaray y Mauro Segura Herrera.", small)
+                    v.text("lic", "Software libre con licencia MIT, escrito en Blood.", small)
+                    v.text("repo", "github.com/luciopablogutierrez/bandoneon-studio", small)
+                }
+            }
+            // Bellows banner.
+            v.row("bellows", ui.Box { align: .Center, gap: 16.0 }) { mut v =>
+                v.button_styled("dir", "${dir_mark(dir)}  ${dir_word(dir)}", dir_pill, Msg.Flip)
+                v.col("hint", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
+                    v.text("a", if dir == DIR_OPEN { "Tirá del fuelle hacia afuera." } else { "Empujá el fuelle hacia adentro." }, strong)
+                    let turn = bars_to_turn(s)
+                    let hint = if s.tl.bars.len() > 0 && turn != NONE {
+                        if turn == 1 { "El fuelle cambia en el compás que viene." } else { "El fuelle cambia en ${turn} compases." }
+                    } else if s.tl.bars.len() > 0 {
+                        "No hay más cambios de fuelle."
+                    } else {
+                        "Tocá el botón de color o la barra espaciadora para cambiar de dirección."
+                    }
+                    v.text("b", hint, small)
+                }
+                v.space()
+                if s.p.colors {
+                    v.row("oct", ui.Box { w: .Hug, gap: 10.0, align: .Center }) { mut v =>
+                        v.text("l", "Octavas", small)
+                        for o in 2..7u64 {
+                            v.row("o${o}", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                                v.col("sw", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 14.0 }, style: v.style(ui.Style { bg: .Some(octave_color(o)), ..swatch }) }) { mut _v => }
+                                v.text("t", "${o}", small)
+                            }
+                        }
+                    }
+                }
+            }
+            // The two keyboards, as you hold the instrument: left hand on the left.
+            v.row("boards", ui.Box { gap: 16.0, align: .Start }) { mut v =>
+                v.col("left", ui.Box { w: .Hug, gap: 6.0, style: card }) { mut v =>
+                    v.row("h", ui.Box { w: .Fixed { pt: LEFT_W }, align: .Center }) { mut v =>
+                        v.text("t", "Mano izquierda", h2)
+                        v.space()
+                        v.text("n", "33 botones, bajos y acordes", small)
+                    }
+                    keyboard(mut v, s, HAND_LEFT, dir)
+                }
+                v.col("right", ui.Box { w: .Hug, gap: 6.0, style: card }) { mut v =>
+                    v.row("h", ui.Box { w: .Fixed { pt: RIGHT_W }, align: .Center }) { mut v =>
+                        v.text("t", "Mano derecha", h2)
+                        v.space()
+                        v.text("n", "38 botones, la melodía", small)
+                    }
+                    keyboard(mut v, s, HAND_RIGHT, dir)
+                }
+            }
+            if s.p.tab == TAB_KEYS {
+                v.col("keys", ui.Box { gap: 12.0, style: card }) { mut v =>
+                    v.text("t", "Explorá el teclado", h2)
+                    v.text("d", "Tocá un botón para escucharlo. Cambiá el fuelle y mirá cómo cambian las notas: cada botón da una nota abriendo y otra cerrando.", body)
+                    v.row("r1", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                        row_label(mut v, "En los botones", small)
+                        segs(mut v, "labels", LABEL_NAMES, s.p.labels, look) { i => Msg.Labels(i) }
+                    }
+                    v.row("r2", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                        row_label(mut v, "Ayudas", small)
+                        v.button_styled("col", "Colores por octava", if s.p.colors { btn_on } else { btn_quiet }, Msg.Colors)
+                        v.button_styled("oth", "Ver también la otra dirección", if s.p.other_dir { btn_on } else { btn_quiet }, Msg.OtherDir)
+                    }
+                    v.text("tip", "Consejo: los botones que no muestran una segunda nota suenan igual en los dos sentidos.", small)
+                }
+            } else {
+                v.col("player", ui.Box { gap: 12.0, style: card }) { mut v =>
+                    if s.p.tab == TAB_SCORE {
+                        v.row("file", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                            v.button_styled("open", "Abrir partitura…", btn_primary, Msg.Open)
+                            if s.score.parts.len() > 0 {
+                                v.col("t", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
+                                    v.text("a", if s.score.title.is_empty() { "Partitura sin título" } else { s.score.title.clone() }, h2)
+                                    v.text("b", s.file.clone(), small)
+                                }
+                            } else {
+                                v.text("t", "Abrí un archivo MusicXML (.musicxml, .xml o .mxl) exportado de MuseScore, Finale o Sibelius.", body)
+                            }
+                        }
+                        if !s.error.is_empty() {
+                            v.text("err", s.error.clone(), bad)
+                        }
+                        if s.score.parts.len() > 1 {
+                            let names: Vec<str> = []
+                            for i in 0..s.score.parts.len() {
+                                let nm = s.score.parts[i].name.clone()
+                                names.push(if nm.is_empty() { "Parte ${i + 1}" } else { nm })
+                            }
+                            v.row("parts", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                                row_label(mut v, "Parte", small)
+                                segs(mut v, "p", names, s.part, look) { i => Msg.Part(i) }
+                            }
+                        }
+                        if s.score.parts.len() > 0 {
+                            v.text("map", "El pentagrama de arriba va a la mano derecha y el de abajo a la izquierda.", small)
+                        }
+                    } else {
+                        exercises_panel(mut v, s, look, btn_quiet, btn_on, body, small, strong, good, bad, h2)
+                    }
+                    if s.tl.bars.len() > 0 && !(s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ) {
+                        transport(mut v, s, look, btn_primary, btn_quiet, btn_on, small, strong, good)
+                    }
+                }
+            }
+            if s.prefs_failed {
+                v.text("pf", "No se pudieron guardar las preferencias.", small)
+            }
+        }
+        }
+    }
+}
+
+fn exercises_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.StyleId, btn_on: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, good: ui.StyleId, bad: ui.StyleId, h2: ui.StyleId) {
+    v.row("kind", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+        segs(mut v, "k", ["Lecciones", "Escalas", "Acordes", "Armonía", "Juego de botones"], s.p.ex_kind, look) { i => Msg.ExKind(i) }
+        v.space()
+        v.button_styled("tip", "Otro consejo", btn_quiet, Msg.NextTip)
+    }
+    v.text("tiptext", "Consejo: ${TIPS[s.p.tip % TIPS.len()]}", small)
+    if s.p.ex_kind == EX_LESSONS {
+        let ls = lessons()
+        let done: u64 = 0
+        for i in 0..ls.len() {
+            if bit(s.p.done, i) {
+                done += 1
+            }
+        }
+        v.row("prog", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            v.text("t", "Tu camino", h2)
+            v.text("n", "${done} de ${ls.len()} lecciones terminadas", if done > 0 { good } else { small })
+        }
+        v.row("list", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            for i in 0..ls.len() {
+                let mark = if bit(s.p.done, i) { "✓ ${i + 1}" } else { "${i + 1}" }
+                v.button_styled("l${i}", mark, if i == s.p.lesson { btn_on } else { btn_quiet }, Msg.Lesson(i))
+            }
+        }
+        let l = ls[s.p.lesson].clone()
+        v.col("cur", ui.Box { gap: 4.0 }) { mut v =>
+            v.text("t", l.title.clone(), h2)
+            v.text("g", l.goal.clone(), body)
+            v.text("tip", l.tip.clone(), small)
+        }
+    } else if s.p.ex_kind == EX_SCALES {
+        v.row("r1", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            row_label(mut v, "Tónica", small)
+            let names: Vec<str> = []
+            for pc in 0..12u64 {
+                names.push(pc_name(s.p.naming, pc, false))
+            }
+            segs(mut v, "root", names, s.p.scale_root, look) { i => Msg.ScaleRoot(i) }
+        }
+        v.row("r2", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            row_label(mut v, "Escala", small)
+            segs(mut v, "kind", SCALE_KINDS, s.p.scale_kind, look) { i => Msg.ScaleKind(i) }
+        }
+        v.row("r3", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            row_label(mut v, "Mano", small)
+            segs(mut v, "hand", ["Derecha", "Izquierda"], s.p.scale_hand, look) { i => Msg.ScaleHand(i) }
+            v.spacer("g", .Fixed { pt: 12.0 }, .Fixed { pt: 4.0 })
+            segs(mut v, "oct", ["Una octava", "Dos octavas"], s.p.scale_oct - 1, look) { i => Msg.ScaleOct(i + 1) }
+        }
+        v.row("r4", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            row_label(mut v, "Fuelle", small)
+            segs(mut v, "bel", BELLOWS_CHOICES, s.p.scale_bellows, look) { i => Msg.ScaleBellows(i) }
+        }
+        let missing = scale_missing(s)
+        if missing > 0 {
+            v.text("miss", "${missing} notas no están en esa dirección: probá «Cambiando cuando hace falta».", bad)
+        }
+    } else if s.p.ex_kind == EX_CHORDS {
+        let ps = progressions()
+        v.text("t", "Bajo y acorde con la mano izquierda. Los acordes mayores y menores usan la posición recomendada de las láminas; el fuelle elige la dirección que tiene todas sus notas.", body)
+        v.row("acc", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            row_label(mut v, "Acompañamiento", small)
+            segs(mut v, "a", ACCOMP_NAMES, s.p.accomp, look) { i => Msg.Accomp(i) }
+        }
+        v.col("list", ui.Box { gap: 6.0 }) { mut v =>
+            for i in 0..ps.len() {
+                v.row("p${i}", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+                    v.button_styled("b", ps[i].title.clone(), if i == s.p.prog { btn_on } else { btn_quiet }, Msg.Prog(i))
+                    if i == s.p.prog {
+                        v.text("d", ps[i].detail.clone(), small)
+                    }
+                }
+            }
+        }
+    } else if s.p.ex_kind == EX_HARMONY {
+        harmony_panel(mut v, s, look, btn_quiet, btn_on, body, small, strong, h2)
+    } else {
+        quiz_panel(mut v, s, look, btn_quiet, btn_on, body, small, strong, good, bad, h2)
+    }
+}
+
+fn harmony_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.StyleId, btn_on: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, h2: ui.StyleId) {
+    let r = CIRCLE[s.p.key % 12]
+    let flats = flat_key(r)
+    v.row("k", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+        row_label(mut v, "Tonalidad", small)
+        let names: Vec<str> = []
+        for k in CIRCLE {
+            names.push(pc_name(s.p.naming, k, flat_key(k)))
+        }
+        segs(mut v, "key", names, s.p.key % 12, look) { i => Msg.Key(i) }
+    }
+    v.row("m", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+        row_label(mut v, "Modo", small)
+        segs(mut v, "mode", HARMONY_MODES, s.p.hmode, look) { i => Msg.HMode(i) }
+        v.space()
+        v.button_styled("hs", "Escuchar y tocar la escala", btn_quiet, Msg.HScale)
+    }
+    let tonic = pc_name(s.p.naming, mode_root(r, s.p.hmode), flats)
+    v.row("sc", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        v.text("t", "${tonic} ${if s.p.hmode == 0 { "mayor" } else if s.p.hmode == 1 { "menor natural" } else { "menor armónica" }}:", strong)
+        v.text("n", std.text.join(scale_names(s.p.naming, r, s.p.hmode), " "), body)
+        v.space()
+        v.text("rel", "Comparten armadura: ${pc_name(s.p.naming, r, flats)} mayor y ${pc_name(s.p.naming, r + 9, flats)} menor", small)
+    }
+    if s.p.hmode == 2 {
+        v.text("hint", "El VII grado sube medio tono: es la sensible, la nota que tira hacia la tónica. Por eso el V es un acorde de séptima, como en el tango.", small)
+    } else if s.p.hmode == 1 {
+        v.text("hint", "La menor natural es la mayor relativa empezando desde su sexto grado.", small)
+    } else {
+        v.text("hint", "Tono, tono, semitono, tono, tono, tono, semitono.", small)
+    }
+    v.text("dg", "Acordes por grado: tocá uno para escucharlo y verlo en la mano izquierda.", small)
+    v.row("deg", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+        for d in 0..7u64 {
+            let roman = if s.p.hmode == 0 { MAJOR_DEGREES[d].clone() } else { MINOR_DEGREES[d].clone() }
+            let fnc = if s.p.hmode == 0 { FUNCTIONS[d] } else { FUNCTIONS[(d + 5) % 7] }
+            let st = v.style(ui.Style { bg: .Some(if fnc == 0 { c(214u8, 240u8, 222u8) } else if fnc == 1 { c(252u8, 240u8, 196u8) } else { c(250u8, 214u8, 212u8) }), hover_bg: .Some(paper3()), color: .Some(ink()), radius: 12.0, pad: ui.Insets.xy(12.0, 8.0), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), border_w: 1.0, border: .Some(edge()), animate: true })
+            v.button_styled("d${d}", "${roman}  ${chord_label(s.p.naming, degree_chord(r, s.p.hmode, d))}", st, Msg.HDegree(d))
+        }
+    }
+    v.row("fn", ui.Box { gap: 14.0, align: .Center }) { mut v =>
+        for f in 0..3u64 {
+            let chip = v.style(ui.Style { bg: .Some(if f == 0 { c(214u8, 240u8, 222u8) } else if f == 1 { c(252u8, 240u8, 196u8) } else { c(250u8, 214u8, 212u8) }), color: .Some(ink()), radius: 8.0, pad: ui.Insets.xy(8.0, 3.0), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
+            v.text("f${f}", FUNCTION_NAMES[f].clone(), chip)
+        }
+    }
+    v.text("cd", "Cadencias típicas", h2)
+    let cs = cadences(r)
+    v.col("cads", ui.Box { gap: 6.0 }) { mut v =>
+        for i in 0..cs.len() {
+            let labels: Vec<str> = []
+            for b in cs[i].bars {
+                labels.push(chord_label(s.p.naming, b))
+            }
+            v.row("c${i}", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+                v.button_styled("b", cs[i].name.clone(), btn_quiet, Msg.HCad(i))
+                v.text("ch", std.text.join(labels, "  "), strong)
+                v.text("d", cs[i].detail.clone(), small)
+            }
+        }
+    }
+    v.text("ord", "Por dónde seguir", h2)
+    for i in 0..STUDY_ORDER.len() {
+        v.text("o${i}", STUDY_ORDER[i].clone(), small)
+    }
+}
+
+fn quiz_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.StyleId, btn_on: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, good: ui.StyleId, bad: ui.StyleId, h2: ui.StyleId) {
+    v.row("r1", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+        segs(mut v, "kind", QUIZ_KINDS, s.p.quiz_kind, look) { i => Msg.QuizKind(i) }
+        segs(mut v, "hand", ["Mano derecha", "Mano izquierda"], s.p.quiz_hand, look) { i => Msg.QuizHand(i) }
+        segs(mut v, "lvl", QUIZ_LEVELS, s.p.quiz_level, look) { i => Msg.QuizLevel(i) }
+    }
+    v.row("score", ui.Box { gap: 16.0, align: .Center }) { mut v =>
+        v.text("a", "Aciertos ${s.quiz_ok} de ${s.quiz_total}", strong)
+        v.text("b", "Racha ${s.quiz_streak}", if s.quiz_streak > 2 { good } else { small })
+        v.text("c", "Mejor racha ${s.p.best}", small)
+        v.space()
+        v.button_styled("next", if s.quiz_key == NONE { "Empezar" } else { "Otra pregunta" }, btn_on, Msg.QuizNext)
+    }
+    if s.quiz_key == NONE {
+        v.text("i", "Elegí qué practicar y tocá Empezar.", body)
+        return
+    }
+    let d = s.quiz_dir
+    if s.p.quiz_kind == 0 {
+        v.text("q", "¿Qué nota da el botón amarillo ${if d == DIR_CLOSE { "cerrando" } else { "abriendo" }}?", h2)
+        v.row("names", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            for pc in 0..12u64 {
+                v.button_styled("n${pc}", pc_name(s.p.naming, pc, false), btn_quiet, Msg.QuizName(pc))
+            }
+        }
+    } else {
+        v.text("q", "¿Dónde está ${note_full(s.p.naming, s.quiz_midi)} ${if d == DIR_CLOSE { "cerrando" } else { "abriendo" }}?", h2)
+        v.text("h", "Tocá el botón en el teclado de la ${if s.p.quiz_hand == HAND_RIGHT { "derecha" } else { "izquierda" }}.", small)
+    }
+    if s.quiz_result == 1 {
+        v.text("r", "¡Bien! Es ${note_full(s.p.naming, s.quiz_midi)}.", good)
+    } else if s.quiz_result == 2 {
+        v.text("r", "Casi. Probá de nuevo: mirá el color de la octava.", bad)
+    }
+}
+
+fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.StyleId, btn_quiet: ui.StyleId, btn_on: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, good: ui.StyleId) {
+    let cell = ui.Style { radius: 8.0, pad: ui.Insets.xy(6.0, 4.0), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), animate: true }
+    let cur_bar = bar_at(s.tl, s.pos)
+    v.row("play", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+        v.button_styled("p", if s.playing { "Pausa" } else { "Tocar" }, btn_primary, Msg.Play)
+        v.button_styled("s", "Volver al inicio", btn_quiet, Msg.Stop)
+        v.spacer("g", .Fixed { pt: 8.0 }, .Fixed { pt: 4.0 })
+        v.button_styled("sl", "−", btn_quiet, Msg.Slower)
+        v.text("sp", "Velocidad ${s.p.speed} %", strong)
+        v.button_styled("fa", "+", btn_quiet, Msg.Faster)
+        v.spacer("g2", .Fixed { pt: 8.0 }, .Fixed { pt: 4.0 })
+        v.button_styled("m", "Metrónomo", if s.p.metro { btn_on } else { btn_quiet }, Msg.Metro)
+        v.button_styled("lp", if s.loop_on { "Repitiendo ${s.loop_a + 1}–${s.loop_b + 1}" } else { "Repetir estos compases" }, if s.loop_on { btn_on } else { btn_quiet }, Msg.Loop)
+    }
+    v.row("practice", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+        v.button_styled("w", "Esperar a que toque", if s.wait { btn_on } else { btn_quiet }, Msg.Wait)
+        if s.wait {
+            segs(mut v, "hands", PRACTICE_NAMES, s.p.practice, look) { i => Msg.Practice(i) }
+            v.button_styled("mic", if s.mic_on { "Escuchando mi bandoneón" } else { "Usar el micrófono" }, if s.mic_on { btn_on } else { btn_quiet }, Msg.Mic)
+        }
+        if s.p.tab == TAB_SCORE {
+            v.space()
+            v.button_styled("auto", "Fuelle sugerido", btn_quiet, Msg.AutoDirs)
+        }
+    }
+    if s.wait {
+        v.text("wt", if s.waiting { "Te espero: tocá los botones amarillos." } else if s.mic_failed { "No encontré un micrófono: tocá los botones en pantalla." } else { "La música se detiene en cada nota hasta que tocás el botón (en pantalla o, con el micrófono, en tu bandoneón)." }, if s.waiting { strong } else { small })
+    }
+    if s.finished {
+        v.text("fin", "¡Terminaste! Volvé a empezar o subí la velocidad.", good)
+    }
+    // The bars: click a number to go there, the mark under it to turn the bellows.
+    v.scroll("bars", ui.Box { h: .Hug }) { mut v =>
+        v.row("cells", ui.Box { w: .Hug, gap: 4.0, align: .Start }) { mut v =>
+            for b in 0..s.tl.bars.len() {
+                let d = if b < s.dirs.len() { s.dirs[b] } else { DIR_OPEN }
+                let now = b == cur_bar
+                let in_loop = s.loop_on && b >= s.loop_a && b <= s.loop_b
+                let num_st = v.style(ui.Style { bg: .Some(if now { pear() } else if in_loop { paper3() } else { paper2() }), hover_bg: .Some(paper3()), color: .Some(ink()), ..cell })
+                let dir_st = v.style(ui.Style { bg: .Some(dir_color(d)), hover_bg: .Some(dir_color(d).mix_srgb(c(255u8, 255u8, 255u8), 0.2)), color: .Some(c(255u8, 255u8, 255u8)), ..cell })
+                v.col("b${b}", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
+                    let label = if b < s.bar_names.len() { s.bar_names[b].clone() } else { "${b + 1}" }
+                    v.button_styled("n", label, num_st, Msg.Seek(b))
+                    v.button_styled("d", dir_mark(d), dir_st, Msg.FlipBar(b))
+                }
+            }
+        }
+    }
+    v.text("legend", "Cada casilla es un compás. ⊓ abriendo, ⊔ cerrando: tocá la marca para cambiar el fuelle de ese compás.", small)
+    // Notes that the keyboard does not have in the bellows chosen.
+    let miss: u64 = 0
+    for b in 0..s.tl.bars.len() {
+        if b < s.dirs.len() {
+            miss += missing_in(s.tl, b, s.dirs[b])
+        }
+    }
+    if miss > 0 {
+        v.text("miss", "${miss} notas no existen con el fuelle elegido en su compás: se ven sin botón. Probá cambiar el fuelle de esos compases.", small)
+    }
+}
+
+fn scale_missing(s: State) -> u64 {
+    let ns = scale_notes(s.p.scale_root, s.p.scale_kind, s.p.scale_hand, s.p.scale_oct)
+    let ds = note_dirs(ns, s.p.scale_hand, s.p.scale_bellows)
+    let miss: u64 = 0
+    for i in 0..ns.len() {
+        if find_key(s.p.scale_hand, ds[i], ns[i]) == NONE {
+            miss += 1
+        }
+    }
+    miss
+}
+
+// ---- Playback -----------------------------------------------------------------------------
+
+fn gain_for(hand: u64) -> i32 {
+    if hand == HAND_LEFT { 70 } else { 85 }
+}
+
+fn sound(midi: u64, secs: f64, hand: u64) needs { Bando } {
+    let ms = std.num.clamp((secs * 1000.0).to_i64(), 60, 8000)
+    let _ = Bando.note(midi.to_i32(), ms.to_i32(), gain_for(hand))
+}
+
+fn speed_f(s: State) -> f64 {
+    s.p.speed.to_f64() / 100.0
+}
+
+/// The first event at or after `t`.
+fn event_at(tl: Timeline, t: f64) -> u64 {
+    for i in 0..tl.evs.len() {
+        if tl.evs[i].t >= t - 0.0001 {
+            return i
+        }
+    }
+    tl.evs.len()
+}
+
+fn anchor(mut s: State) needs { Bando } {
+    let now = Bando.clock_us()
+    s.t0_us = now - (s.pos * 1000000.0 / speed_f(s)).to_i64()
+}
+
+fn start(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Bando } {
+    if s.tl.bars.len() == 0 {
+        return
+    }
+    if s.finished || s.pos >= s.tl.total() {
+        s.pos = 0.0
+        s.finished = false
+    }
+    if s.loop_on {
+        let a = s.tl.bars[s.loop_a].t0
+        let b = s.tl.bars[s.loop_b].t0 + s.tl.bars[s.loop_b].secs
+        if s.pos < a || s.pos >= b {
+            s.pos = a
+        }
+    }
+    s.next_ev = event_at(s.tl, s.pos)
+    s.playing = true
+    s.waiting = false
+    s.last_beat = NONE
+    s.gen += 1
+    anchor(mut s)
+    cmds.after(TICK, Msg.Tick(s.gen))
+}
+
+fn pause(mut s: State) needs { Bando } {
+    s.playing = false
+    s.gen += 1
+    let _ = Bando.stop()
+}
+
+fn rewind(mut s: State) needs { Bando } {
+    pause(mut s)
+    s.pos = if s.loop_on && s.loop_a < s.tl.bars.len() { s.tl.bars[s.loop_a].t0 } else { 0.0 }
+    s.next_ev = event_at(s.tl, s.pos)
+    s.waiting = false
+    s.finished = false
+}
+
+/// The notes to wait for at `t`: those of the practised hands.
+fn begin_wait(mut s: State, t: f64) {
+    s.waiting = true
+    s.wait_t = t
+    s.targets = []
+    s.hit = []
+    let j = s.next_ev
+    while j < s.tl.evs.len() && s.tl.evs[j].t < t + 0.02 {
+        let e = s.tl.evs[j]
+        if practises(s, e.hand) && find_any(e.hand, dir_of_bar(s, e.bar), e.midi) != NONE {
+            let tg = e.hand * 1000 + e.midi
+            if !s.targets.contains(tg) {
+                s.targets.push(tg)
+                s.hit.push(false)
+            }
+        }
+        j += 1
+    }
+    if s.targets.len() == 0 {
+        s.waiting = false
+    }
+}
+
+fn dir_of_bar(s: State, b: u64) -> u64 {
+    if b < s.dirs.len() { s.dirs[b] } else { s.dir }
+}
+
+fn tick(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Bando } {
+    let now = Bando.clock_us()
+    if s.waiting {
+        s.pos = s.wait_t
+        anchor(mut s)
+        cmds.after(TICK, Msg.Tick(s.gen))
+        return
+    }
+    s.pos = (now - s.t0_us).to_f64() / 1000000.0 * speed_f(s)
+    let total = s.tl.total()
+    if s.loop_on {
+        let a = s.tl.bars[s.loop_a].t0
+        let b = s.tl.bars[s.loop_b].t0 + s.tl.bars[s.loop_b].secs
+        if s.pos >= b {
+            s.pos = a
+            s.next_ev = event_at(s.tl, a)
+            s.last_beat = NONE
+            anchor(mut s)
+        }
+    }
+    let n = s.tl.evs.len()
+    while s.next_ev < n && s.tl.evs[s.next_ev].t <= s.pos {
+        let e = s.tl.evs[s.next_ev]
+        if s.wait && practises(s, e.hand) && !(std.f64.abs(e.t - s.wait_t) < 0.02 && s.wait_t > 0.0 && s.hit.len() > 0) {
+            begin_wait(mut s, e.t)
+            if s.waiting {
+                s.pos = e.t
+                anchor(mut s)
+                break
+            }
+        }
+        // Notes you just played in wait mode already sounded from your press.
+        let played = s.wait && practises(s, e.hand) && std.f64.abs(e.t - s.wait_t) < 0.02 && s.hit.len() > 0
+        if !played {
+            sound(e.midi, e.dur / speed_f(s), e.hand)
+        }
+        s.next_ev += 1
+    }
+    // Metronome on each beat.
+    if s.p.metro && s.tl.bars.len() > 0 {
+        let b = bar_at(s.tl, s.pos)
+        let bar = s.tl.bars[b]
+        let beats = std.num.max(bar.beats, 1)
+        let k = ((s.pos - bar.t0) / (bar.secs / beats.to_f64())).to_u64()
+        let id = b * 64 + k
+        if id != s.last_beat && s.pos >= bar.t0 {
+            s.last_beat = id
+            let _ = Bando.click(if k == 0 { 1 } else { 0 })
+        }
+    }
+    if s.next_ev >= n && s.pos >= total {
+        s.playing = false
+        s.finished = true
+        s.pos = total
+        if s.p.tab == TAB_EX && s.p.ex_kind == EX_LESSONS {
+            s.p.done = s.p.done | (1 << s.p.lesson)
+        }
+        return
+    }
+    cmds.after(TICK, Msg.Tick(s.gen))
+}
+
+/// A note reached the player from a button or the microphone while waiting.
+fn offer(mut s: State, midi: u64, octave_free: bool) -> bool {
+    let got = false
+    for t in 0..s.targets.len() {
+        let want = s.targets[t] % 1000
+        let same = want == midi || (octave_free && want % 12 == midi % 12)
+        if same && !s.hit[t] {
+            s.hit[t] = true
+            got = true
+        }
+    }
+    let all = true
+    for h in s.hit {
+        if !h {
+            all = false
+        }
+    }
+    if all && s.targets.len() > 0 {
+        s.waiting = false
+    }
+    got
+}
+
+// ---- Loading what to play ------------------------------------------------------------------
+
+fn load(mut s: State, move tl: Timeline, move dirs: Vec<u64>, move names: Vec<str>, title: str) needs { Bando } {
+    pause(mut s)
+    s.tl = move tl
+    s.dirs = move dirs
+    s.bar_names = move names
+    s.title = title.clone()
+    s.pos = 0.0
+    s.next_ev = 0
+    s.loop_on = false
+    s.loop_a = 0
+    s.loop_b = 0
+    s.waiting = false
+    s.finished = false
+    s.targets = []
+    s.hit = []
+}
+
+/// Directions per bar for an exercise with a fixed or a mixed bellows.
+fn dirs_for(tl: Timeline, hand: u64, choice: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let cur = DIR_OPEN
+    for b in 0..tl.bars.len() {
+        if choice == BELLOWS_MIXED {
+            if missing_in(tl, b, cur) > 0 && missing_in(tl, b, 1 - cur) < missing_in(tl, b, cur) {
+                cur = 1 - cur
+            }
+            out.push(cur)
+        } else {
+            out.push(choice)
+        }
+    }
+    out
+}
+
+fn load_scale(mut s: State, root: u64, kind: u64, hand: u64, oct: u64, bellows: u64, bpm: f64, fingers: bool) needs { Bando } {
+    let ns = scale_notes(root, kind, hand, oct)
+    let ds = note_dirs(ns, hand, bellows)
+    // One "bar" per note, so the bellows can turn on any note.
+    let tl = exercise_timeline(ns, [], hand, 1, bpm)
+    let names: Vec<str> = []
+    for m in ns {
+        names.push(note_name(s.p.naming, m))
+    }
+    load(mut s, move tl, move ds, move names, "Escala")
+    s.focus = hand
+    s.fingers = fingers && root == 0 && kind == 0
+}
+
+fn load_progression(mut s: State, i: u64, bpm: f64) needs { Bando } {
+    let ps = progressions()
+    let p = ps[i % ps.len()].clone()
+    load_chords(mut s, p.bars, bpm, p.title)
+}
+
+fn load_chords(mut s: State, bars: [str], bpm: f64, title: str) needs { Bando } {
+    let drill = chord_drill_bars(bars, s.p.accomp)
+    let tl = exercise_timeline(drill.steps, [], HAND_LEFT, 4, bpm)
+    let names: Vec<str> = []
+    for nm in drill.names {
+        names.push(chord_label(s.p.naming, nm))
+    }
+    load(mut s, move tl, drill.dirs.clone(), move names, title)
+    s.focus = HAND_LEFT
+    s.fingers = false
+}
+
+fn load_lesson(mut s: State) needs { Bando } {
+    let ls = lessons()
+    let l = ls[s.p.lesson % ls.len()].clone()
+    if l.kind == LESSON_SCALE {
+        load_scale(mut s, l.root, l.scale, l.hand, l.octaves, l.bellows, l.bpm, l.fingers)
+    } else if l.kind == LESSON_CHORDS {
+        load_progression(mut s, l.prog, l.bpm)
+    } else {
+        let tl = exercise_timeline(l.steps, l.lens, l.hand, l.beats, l.bpm)
+        let ds = if l.bar_dirs.len() == tl.bars.len() { l.bar_dirs.clone() } else { dirs_for(tl, l.hand, l.bellows) }
+        load(mut s, move tl, move ds, [], l.title)
+        s.focus = l.hand
+        s.fingers = false
+    }
+}
+
+fn load_exercise(mut s: State) needs { Bando } {
+    if s.p.ex_kind == EX_LESSONS {
+        load_lesson(mut s)
+    } else if s.p.ex_kind == EX_SCALES {
+        load_scale(mut s, s.p.scale_root, s.p.scale_kind, s.p.scale_hand, s.p.scale_oct, s.p.scale_bellows, 66.0, true)
+    } else if s.p.ex_kind == EX_CHORDS {
+        load_progression(mut s, s.p.prog, 72.0)
+    } else if s.p.ex_kind == EX_HARMONY {
+        let r = CIRCLE[s.p.key % 12]
+        load_chords(mut s, cadences(r)[0].bars, 72.0, "Cadencia")
+    } else {
+        load(mut s, Timeline.empty(), [], [], "")
+        s.focus = s.p.quiz_hand
+        s.fingers = false
+    }
+}
+
+fn load_part(mut s: State) needs { Bando } {
+    if s.part >= s.score.parts.len() {
+        load(mut s, Timeline.empty(), [], [], "")
+        return
+    }
+    let part = s.score.parts[s.part].clone()
+    let tl = build_timeline(part, 90.0)
+    let ds = suggest_dirs(tl, part)
+    let names: Vec<str> = []
+    for b in 0..tl.bars.len() {
+        names.push("${tl.bars[b].measure + 1}")
+    }
+    load(mut s, move tl, move ds, move names, s.score.title.clone())
+    s.focus = NONE
+    s.fingers = false
+}
+
+fn open_file(mut s: State, path: str) needs { Bando, std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) ?? []
+    if bytes.len() == 0 {
+        s.error = "No pude leer ese archivo."
+        return
+    }
+    let is_zip = bytes.len() > 4 && bytes[0] == 80 && bytes[1] == 75
+    let text = if is_zip { mxl_text(bytes) } else { std.text.from_utf8(bytes) ?? "" }
+    let sc = parse_musicxml(text)
+    if sc.parts.len() == 0 {
+        s.error = "Ese archivo no parece una partitura MusicXML con notas."
+        return
+    }
+    s.error = ""
+    s.score = sc
+    s.file = path.clone()
+    s.part = 0
+    load_part(mut s)
+}
+
+// ---- Quiz -----------------------------------------------------------------------------
+
+fn quiz_new(mut s: State) {
+    s.seed = next_rand(s.seed + 1)
+    let d = if s.p.quiz_level == 2 { s.seed % 2 } else { s.dir }
+    let pool = quiz_pool(s.p.quiz_hand, d, s.p.quiz_level)
+    if pool.len() == 0 {
+        return
+    }
+    let pick = pool[(s.seed / 7) % pool.len()]
+    if pick == s.quiz_key && pool.len() > 1 {
+        s.quiz_key = pool[(s.seed / 7 + 1) % pool.len()]
+    } else {
+        s.quiz_key = pick
+    }
+    s.quiz_dir = d
+    s.dir = d
+    s.quiz_midi = key_note(s.p.quiz_hand, s.quiz_key, d)
+    s.quiz_result = 0
+}
+
+fn quiz_score(mut s: State, ok: bool) {
+    if s.quiz_result != 0 {
+        if ok {
+            s.quiz_result = 1
+        }
+        return
+    }
+    s.quiz_total += 1
+    if ok {
+        s.quiz_ok += 1
+        s.quiz_streak += 1
+        s.quiz_result = 1
+        if s.quiz_streak > s.p.best {
+            s.p.best = s.quiz_streak
+        }
+    } else {
+        s.quiz_streak = 0
+        s.quiz_result = 2
+    }
+}
+
+// ---- Messages -----------------------------------------------------------------------------
+
+fn mic_off(mut s: State) needs { Bando } {
+    if s.mic_on {
+        let _ = Bando.mic_stop()
+    }
+    s.mic_on = false
+    s.mic_gen += 1
+}
+
+fn store(p: Prefs) -> bool needs { std.sys.Env, std.sys.Fs } {
+    let .Some(dir) = prefs_dir() else { return false }
+    save_prefs_to(dir, p)
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { Bando, std.sys.Env, std.sys.Fs } {
+    let before = s.p
+    match msg {
+        .Tab(i) => {
+            if i != s.p.tab {
+                pause(mut s)
+                mic_off(mut s)
+                s.p.tab = i
+                if i == TAB_EX {
+                    load_exercise(mut s)
+                } else if i == TAB_SCORE {
+                    load_part(mut s)
+                } else {
+                    load(mut s, Timeline.empty(), [], [], "")
+                    s.focus = NONE
+                    s.fingers = false
+                }
+            }
+        }
+        .Naming => {
+            s.p.naming = 1 - s.p.naming
+            if s.p.tab == TAB_EX && s.p.ex_kind == EX_SCALES {
+                load_exercise(mut s)
+            }
+        }
+        .Colors => s.p.colors = !s.p.colors
+        .OtherDir => s.p.other_dir = !s.p.other_dir
+        .Labels(i) => s.p.labels = i
+        .Flip => {
+            if s.tl.bars.len() > 0 && s.dirs.len() > 0 {
+                let b = bar_at(s.tl, s.pos)
+                s.dirs[b] = 1 - s.dirs[b]
+            } else {
+                s.dir = 1 - s.dir
+                if s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_level < 2 && s.quiz_key != NONE {
+                    quiz_new(mut s)
+                }
+            }
+        }
+        .Press(hand, i) => {
+            let d = cur_dir(s)
+            let m = key_note(hand, i, d)
+            sound(m, 0.7, hand)
+            s.flash = hand * 1000 + i
+            s.flash_kind = 0
+            if s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_kind == 1 && s.quiz_key != NONE && hand == s.p.quiz_hand {
+                let ok = m == s.quiz_midi
+                quiz_score(mut s, ok)
+                s.flash_kind = if ok { 1 } else { 2 }
+            } else if s.waiting {
+                s.flash_kind = if offer(mut s, m, false) { 1 } else { 2 }
+            }
+            s.flash_gen += 1
+            cmds.after(std.time.Duration { ns: 350000000 }, Msg.Unflash(s.flash_gen))
+        }
+        .Unflash(g) => {
+            if g == s.flash_gen {
+                s.flash = NONE
+            }
+        }
+        .Open => {
+            let buf: Vec<u8> = Vec.filled(4096, 0u8)
+            let n = Bando.open_dialog(mut buf)
+            if n > 0 {
+                let path = std.text.from_utf8_slice(buf.view_of()[0..n.to_u64()]) ?? ""
+                if !path.is_empty() {
+                    open_file(mut s, path)
+                }
+            }
+        }
+        .Part(i) => {
+            s.part = i
+            load_part(mut s)
+        }
+        .Play => {
+            if s.playing {
+                pause(mut s)
+            } else {
+                start(mut s, mut cmds)
+            }
+        }
+        .Stop => rewind(mut s)
+        .Tick(g) => {
+            if g == s.gen && s.playing {
+                tick(mut s, mut cmds)
+            }
+        }
+        .Slower => {
+            s.p.speed = std.num.max(s.p.speed - 10, 30)
+            anchor(mut s)
+        }
+        .Faster => {
+            s.p.speed = std.num.min(s.p.speed + 10, 150)
+            anchor(mut s)
+        }
+        .Seek(b) => {
+            if b < s.tl.bars.len() {
+                let_stop(mut s)
+                s.pos = s.tl.bars[b].t0
+                s.next_ev = event_at(s.tl, s.pos)
+                s.finished = false
+                s.waiting = false
+                if s.loop_on && (b < s.loop_a || b > s.loop_b) {
+                    s.loop_on = false
+                }
+            }
+        }
+        .FlipBar(b) => {
+            if b < s.dirs.len() {
+                s.dirs[b] = 1 - s.dirs[b]
+            }
+        }
+        .AutoDirs => {
+            if s.part < s.score.parts.len() {
+                s.dirs = suggest_dirs(s.tl, s.score.parts[s.part])
+            }
+        }
+        .Loop => {
+            if s.loop_on {
+                s.loop_on = false
+            } else if s.tl.bars.len() > 0 {
+                let b = bar_at(s.tl, s.pos)
+                s.loop_on = true
+                s.loop_a = b
+                s.loop_b = std.num.min(b + 1, s.tl.bars.len() - 1)
+            }
+        }
+        .Metro => s.p.metro = !s.p.metro
+        .Practice(i) => s.p.practice = i
+        .Wait => {
+            s.wait = !s.wait
+            s.waiting = false
+            if !s.wait {
+                mic_off(mut s)
+            }
+        }
+        .Mic => {
+            if s.mic_on {
+                mic_off(mut s)
+            } else if Bando.mic_start() == 0 {
+                s.mic_on = true
+                s.mic_failed = false
+                s.mic_gen += 1
+                cmds.after(MIC_POLL, Msg.MicPoll(s.mic_gen))
+            } else {
+                s.mic_failed = true
+            }
+        }
+        .MicPoll(g) => {
+            if g == s.mic_gen && s.mic_on {
+                let buf: Vec<i16> = Vec.filled(TUNER_SAMPLES, 0i16)
+                if Bando.mic_read(mut buf) > 0 {
+                    let m = heard_midi(buf)
+                    // The same note twice in a row, so a transient never counts.
+                    if m != NONE && m == s.mic_note {
+                        s.mic_same += 1
+                    } else {
+                        s.mic_same = 0
+                    }
+                    s.mic_note = m
+                    if s.mic_same == 1 && s.waiting {
+                        let _ = offer(mut s, m, true)
+                    }
+                }
+                cmds.after(MIC_POLL, Msg.MicPoll(s.mic_gen))
+            }
+        }
+        .ExKind(i) => {
+            s.p.ex_kind = i
+            s.quiz_key = NONE
+            load_exercise(mut s)
+        }
+        .Lesson(i) => {
+            s.p.lesson = i
+            load_exercise(mut s)
+        }
+        .ScaleRoot(i) => {
+            s.p.scale_root = i
+            load_exercise(mut s)
+        }
+        .ScaleKind(i) => {
+            s.p.scale_kind = i
+            load_exercise(mut s)
+        }
+        .ScaleHand(i) => {
+            s.p.scale_hand = i
+            load_exercise(mut s)
+        }
+        .ScaleBellows(i) => {
+            s.p.scale_bellows = i
+            load_exercise(mut s)
+        }
+        .ScaleOct(i) => {
+            s.p.scale_oct = i
+            load_exercise(mut s)
+        }
+        .Prog(i) => {
+            s.p.prog = i
+            load_exercise(mut s)
+        }
+        .QuizKind(i) => {
+            s.p.quiz_kind = i
+            s.quiz_key = NONE
+        }
+        .QuizHand(i) => {
+            s.p.quiz_hand = i
+            s.focus = i
+            s.quiz_key = NONE
+        }
+        .QuizLevel(i) => {
+            s.p.quiz_level = i
+            s.quiz_key = NONE
+        }
+        .QuizNext => quiz_new(mut s)
+        .QuizName(pc) => {
+            if s.quiz_key != NONE {
+                quiz_score(mut s, pc == s.quiz_midi % 12)
+                sound(s.quiz_midi, 0.6, s.p.quiz_hand)
+            }
+        }
+        .VolDown => {
+            s.p.volume = if s.p.volume >= 10 { s.p.volume - 10 } else { 0 }
+            let _ = Bando.volume(s.p.volume.to_i32())
+        }
+        .VolUp => {
+            s.p.volume = std.num.min(s.p.volume + 10, 100)
+            let _ = Bando.volume(s.p.volume.to_i32())
+        }
+        .About => s.about = !s.about
+        .Key(i) => {
+            s.p.key = i
+            load_exercise(mut s)
+        }
+        .HMode(i) => s.p.hmode = i
+        .HScale => {
+            let r = CIRCLE[s.p.key % 12]
+            load_scale(mut s, mode_root(r, s.p.hmode), s.p.hmode, HAND_RIGHT, 1, BELLOWS_MIXED, 66.0, true)
+            start(mut s, mut cmds)
+        }
+        .HDegree(d) => {
+            let r = CIRCLE[s.p.key % 12]
+            let sym = degree_chord(r, s.p.hmode, d)
+            load_chords(mut s, [sym.clone(), sym.clone()], 72.0, sym)
+            start(mut s, mut cmds)
+        }
+        .HCad(i) => {
+            let r = CIRCLE[s.p.key % 12]
+            let cs = cadences(r)
+            if i < cs.len() {
+                load_chords(mut s, cs[i].bars, 72.0, cs[i].name)
+                start(mut s, mut cmds)
+            }
+        }
+        .Accomp(i) => {
+            s.p.accomp = i
+            load_exercise(mut s)
+        }
+        .NextTip => s.p.tip = (s.p.tip + 1) % TIPS.len()
+    }
+    if s.p != before {
+        s.prefs_failed = !store(s.p)
+    }
+    cmds
+}
+
+fn let_stop(mut s: State) needs { Bando } {
+    if s.playing {
+        pause(mut s)
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let p = match prefs_dir() {
+            .Some(dir) => load_prefs_from(dir)
+            .None => Prefs {}
+        }
+        let first = State { p: p, seed: (std.time.wall_ns() % 2147483647).to_u64() + 7 }
+        provide { ui.WindowHost } {
+            provide { Bando } {
+                let _ = Bando.volume(first.p.volume.to_i32())
+                let args = std.os.args()
+                if args.len() > 0 && !args[0].starts_with("-") {
+                    first.p.tab = TAB_SCORE
+                    open_file(mut first, args[0])
+                } else if first.p.tab == TAB_EX {
+                    load_exercise(mut first)
+                } else if first.p.tab == TAB_SCORE {
+                    first.p.tab = TAB_KEYS
+                }
+                ui.run("Bandoneón Studio", 1240.0, 900.0, move first, draw) { mut s, move msg, move cmds => on(mut s, move msg, move cmds) }
+            }
+        }
+    }
+}

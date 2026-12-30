@@ -1,0 +1,513 @@
+namespace bando
+
+/// A MusicXML score reduced to what the player needs: per part, its pitched notes in
+/// quarter-note time and its measures (time signature, repeats, endings, bellows marks).
+///
+/// Times are in quarter notes from the start of the written score (before repeats).
+@derive(Copy)
+pub struct XNote {
+    onset: f64
+    dur: f64
+    midi: u64
+    staff: u64
+    measure: u64
+    grace: bool
+}
+
+@derive(Copy)
+pub struct XMeasure {
+    start: f64
+    len: f64
+    beats: u64 = 4
+    beat_type: u64 = 4
+    // Bellows from violin bow marks in the score: 0 none, 1 down-bow (opening), 2 up-bow (closing).
+    bow: u64 = 0
+    rep_start: bool = false
+    rep_end: bool = false
+    // Volta bracket number (0: none).
+    ending: u64 = 0
+    // Tempo in quarter notes per minute at the start of the measure (0: as before).
+    tempo: f64 = 0.0
+    fifths: i64 = 0
+}
+
+pub struct XPart {
+    id: str
+    name: str
+    notes: Vec<XNote>
+    measures: Vec<XMeasure>
+    staves: u64 = 1
+    // The first staff uses a bass (F) clef: a one-staff part like that is for the left hand.
+    bass_clef: bool = false
+}
+
+pub struct Score {
+    title: str
+    parts: Vec<XPart>
+}
+
+pub fn Score.empty() -> Score {
+    Score { title: "", parts: [] }
+}
+
+/// The value of attribute `name` in the tag text `tag` (`<measure number="3">`), or "".
+pub fn attr_of(tag: str, name: str) -> str {
+    let key = " ${name}=\""
+    let at = tag.find(key) ?? NONE
+    if at == NONE {
+        let key2 = " ${name}='"
+        let at2 = tag.find(key2) ?? NONE
+        if at2 == NONE {
+            return ""
+        }
+        let from = at2 + key2.len()
+        let end = tag.find_from("'", from) ?? tag.len()
+        return tag[from..end].clone()
+    }
+    let from = at + key.len()
+    let end = tag.find_from("\"", from) ?? tag.len()
+    tag[from..end].clone()
+}
+
+/// The element name of a tag text: `<note default-x="3">` gives "note", `</note>` gives "note".
+priv fn tag_name(tag: str) -> str {
+    let i: u64 = 1
+    if tag.len() > 1 && tag.byte(1) == 47 {
+        i = 2
+    }
+    let j = i
+    while j < tag.len() {
+        let b = tag.byte(j)
+        if b == 32 || b == 62 || b == 47 || b == 9 || b == 10 || b == 13 {
+            break
+        }
+        j += 1
+    }
+    tag[i..j].clone()
+}
+
+priv fn num_u(s: str, fallback: u64) -> u64 {
+    std.num.parse_u64(s.trim()) ?? fallback
+}
+
+priv fn num_f(s: str, fallback: f64) -> f64 {
+    std.num.parse_f64(s.trim()) ?? fallback
+}
+
+priv fn num_i(s: str, fallback: i64) -> i64 {
+    std.num.parse_i64(s.trim()) ?? fallback
+}
+
+/// Replaces the five predefined XML entities.
+pub fn unescape(s: str) -> str {
+    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+}
+
+priv fn step_semis(step: str) -> i64 {
+    if step == "C" { 0 } else if step == "D" { 2 } else if step == "E" { 4 } else if step == "F" { 5 } else if step == "G" { 7 } else if step == "A" { 9 } else { 11 }
+}
+
+/// Parses a MusicXML (partwise) document. Elements it does not need are skipped, so any score
+/// exported by MuseScore, Finale, Sibelius or Dorico reads; a timewise or broken file gives
+/// a score without parts.
+pub fn parse_musicxml(text: str) -> Score {
+    let parts: Vec<XPart> = []
+    let names: Vec<str> = []
+    let ids: Vec<str> = []
+    let title = ""
+    let movement = ""
+    // The element whose text comes next, and where the text starts.
+    let open = ""
+    let text_from: u64 = 0
+    // Part and measure state.
+    let in_part = false
+    let cur_id = ""
+    let divisions: f64 = 1.0
+    let m_start: f64 = 0.0
+    let cur: f64 = 0.0
+    let max_cur: f64 = 0.0
+    let beats: u64 = 4
+    let beat_type: u64 = 4
+    let fifths: i64 = 0
+    let ending: u64 = 0
+    let ending_stops = false
+    let m = XMeasure { start: 0.0, len: 0.0 }
+    let notes: Vec<XNote> = []
+    let measures: Vec<XMeasure> = []
+    let staves: u64 = 1
+    let bass_clef = false
+    let clef_number: u64 = 1
+    // Note state.
+    let in_note = false
+    let in_backup = false
+    let in_forward = false
+    let is_chord = false
+    let is_grace = false
+    let is_rest = true
+    let step = "C"
+    let alter: f64 = 0.0
+    let octave: i64 = 4
+    let dur: f64 = 0.0
+    let staff: u64 = 1
+    let tie_stop = false
+    let last_onset: f64 = 0.0
+    let in_score_part = false
+    let score_part_id = ""
+    let pos: u64 = 0
+    let n = text.len()
+    while pos < n {
+        let lt = text.find_from("<", pos) ?? n
+        if lt >= n {
+            break
+        }
+        // Comments, declarations and CDATA.
+        if lt + 3 < n && text.byte(lt + 1) == 33 {
+            if text.byte(lt + 2) == 45 {
+                pos = (text.find_from("-->", lt) ?? n) + 3
+            } else {
+                pos = (text.find_from(">", lt) ?? n) + 1
+            }
+            continue
+        }
+        if lt + 1 < n && text.byte(lt + 1) == 63 {
+            pos = (text.find_from("?>", lt) ?? n) + 2
+            continue
+        }
+        let gt = text.find_from(">", lt) ?? n
+        if gt >= n {
+            break
+        }
+        let tag = text[lt..gt + 1].clone()
+        let name = tag_name(tag)
+        let closing = tag.byte(1) == 47
+        let self_closing = tag.byte(gt - lt - 1) == 47
+        if closing {
+            let body = unescape(text[text_from..lt].clone().trim())
+            if name == open {
+                // A leaf element's text.
+                if name == "work-title" {
+                    title = body.clone()
+                } else if name == "movement-title" {
+                    movement = body.clone()
+                } else if name == "part-name" && in_score_part {
+                    ids.push(score_part_id.clone())
+                    names.push(body.clone())
+                } else if name == "divisions" {
+                    divisions = num_f(body, 1.0)
+                    if divisions <= 0.0 {
+                        divisions = 1.0
+                    }
+                } else if name == "beats" {
+                    beats = num_u(body, 4)
+                } else if name == "beat-type" {
+                    beat_type = num_u(body, 4)
+                } else if name == "fifths" {
+                    fifths = num_i(body, 0)
+                } else if name == "staves" {
+                    staves = num_u(body, 1)
+                } else if name == "sign" {
+                    if clef_number == 1 && measures.len() == 0 {
+                        bass_clef = body == "F"
+                    }
+                } else if name == "step" {
+                    step = body.clone()
+                } else if name == "alter" {
+                    alter = num_f(body, 0.0)
+                } else if name == "octave" {
+                    octave = num_i(body, 4)
+                } else if name == "duration" {
+                    let d = num_f(body, 0.0)
+                    if in_note {
+                        dur = d
+                    } else if in_backup {
+                        cur = cur - d
+                        if cur < 0.0 {
+                            cur = 0.0
+                        }
+                    } else if in_forward {
+                        cur = cur + d
+                        if cur > max_cur {
+                            max_cur = cur
+                        }
+                    }
+                } else if name == "staff" && in_note {
+                    staff = num_u(body, 1)
+                }
+            }
+            open = ""
+            if name == "score-part" {
+                in_score_part = false
+            } else if name == "backup" {
+                in_backup = false
+            } else if name == "forward" {
+                in_forward = false
+            } else if name == "note" && in_note {
+                in_note = false
+                let onset = if is_chord { last_onset } else { cur }
+                if !is_chord && !is_grace {
+                    last_onset = cur
+                    cur = cur + dur
+                    if cur > max_cur {
+                        max_cur = cur
+                    }
+                }
+                if !is_rest {
+                    let semis = step_semis(step) + std.f64.round(alter).to_i64() + (octave + 1) * 12
+                    if semis > 0 && semis < 128 {
+                        let midi = semis.to_u64()
+                        let at = m_start + onset / divisions
+                        let length = if is_grace { 0.125 } else { dur / divisions }
+                        let merged = false
+                        if tie_stop {
+                            // Continue the note this one is tied to.
+                            let k = notes.len()
+                            while k > 0 {
+                                k -= 1
+                                let prev = notes[k]
+                                if prev.midi == midi && prev.staff == staff && std.f64.abs(prev.onset + prev.dur - at) < 0.01 {
+                                    notes[k].dur = prev.dur + length
+                                    merged = true
+                                    break
+                                }
+                                if prev.onset + prev.dur < at - 8.0 {
+                                    break
+                                }
+                            }
+                        }
+                        if !merged {
+                            notes.push(XNote { onset: at, dur: length, midi: midi, staff: staff, measure: measures.len(), grace: is_grace })
+                        }
+                    }
+                }
+            } else if name == "measure" && in_part {
+                let written = beats.to_f64() * 4.0 / beat_type.to_f64()
+                let len = if max_cur > 0.0 { max_cur / divisions } else { written }
+                m.start = m_start
+                m.len = len
+                m.beats = beats
+                m.beat_type = beat_type
+                m.fifths = fifths
+                m.ending = ending
+                measures.push(m)
+                if ending_stops {
+                    ending = 0
+                    ending_stops = false
+                }
+                m_start = m_start + len
+            } else if name == "part" && in_part {
+                in_part = false
+                let pname = ""
+                for i in 0..ids.len() {
+                    if ids[i] == cur_id {
+                        pname = names[i].clone()
+                    }
+                }
+                parts.push(XPart { id: cur_id.clone(), name: pname, notes: std.mem.take(mut notes), measures: std.mem.take(mut measures), staves: staves, bass_clef: bass_clef })
+            }
+        } else {
+            open = if self_closing { "" } else { name.clone() }
+            text_from = gt + 1
+            if name == "score-part" {
+                in_score_part = true
+                score_part_id = attr_of(tag, "id")
+            } else if name == "part" {
+                in_part = true
+                cur_id = attr_of(tag, "id")
+                divisions = 1.0
+                m_start = 0.0
+                beats = 4
+                beat_type = 4
+                fifths = 0
+                staves = 1
+                bass_clef = false
+                ending = 0
+                notes = []
+                measures = []
+            } else if name == "measure" {
+                cur = 0.0
+                max_cur = 0.0
+                last_onset = 0.0
+                m = XMeasure { start: m_start, len: 0.0 }
+            } else if name == "clef" {
+                clef_number = num_u(attr_of(tag, "number"), 1)
+            } else if name == "note" {
+                in_note = true
+                is_chord = false
+                is_grace = false
+                is_rest = true
+                step = "C"
+                alter = 0.0
+                octave = 4
+                dur = 0.0
+                staff = 1
+                tie_stop = false
+            } else if name == "pitch" {
+                is_rest = false
+            } else if name == "chord" {
+                is_chord = true
+            } else if name == "grace" {
+                is_grace = true
+            } else if name == "tie" && in_note {
+                if attr_of(tag, "type") == "stop" {
+                    tie_stop = true
+                }
+            } else if name == "backup" {
+                in_backup = true
+            } else if name == "forward" {
+                in_forward = true
+            } else if name == "down-bow" {
+                m.bow = 1
+            } else if name == "up-bow" {
+                m.bow = 2
+            } else if name == "repeat" {
+                let d = attr_of(tag, "direction")
+                if d == "forward" {
+                    m.rep_start = true
+                } else if d == "backward" {
+                    m.rep_end = true
+                }
+            } else if name == "ending" {
+                let ty = attr_of(tag, "type")
+                if ty == "start" {
+                    ending = num_u(attr_of(tag, "number").split(",")[0], 1)
+                } else {
+                    ending_stops = true
+                }
+            } else if name == "sound" {
+                let t = attr_of(tag, "tempo")
+                if !t.is_empty() {
+                    let bpm = num_f(t, 0.0)
+                    if bpm > 10.0 && bpm < 400.0 {
+                        m.tempo = bpm
+                    }
+                }
+            }
+        }
+        pos = gt + 1
+    }
+    Score { title: if title.is_empty() { movement } else { title }, parts: parts }
+}
+
+// ---- .mxl: a zip holding the MusicXML -------------------------------------------------------
+
+priv fn le16(b: [u8], at: u64) -> u64 {
+    b[at].to_u64() | (b[at + 1].to_u64() << 8)
+}
+
+priv fn le32(b: [u8], at: u64) -> u64 {
+    le16(b, at) | (le16(b, at + 2) << 16)
+}
+
+/// The MusicXML text inside a compressed .mxl file: the first .xml/.musicxml entry that is not
+/// under META-INF. Empty when the zip cannot be read.
+pub fn mxl_text(b: [u8]) -> str {
+    let n = b.len()
+    if n < 22 {
+        return ""
+    }
+    // End of central directory.
+    let eocd: u64 = NONE
+    let i = n - 22
+    loop {
+        if le32(b, i) == 0x06054b50 {
+            eocd = i
+            break
+        }
+        if i == 0 || n - i > 70000 {
+            break
+        }
+        i -= 1
+    }
+    if eocd == NONE {
+        return ""
+    }
+    let count = le16(b, eocd + 10)
+    let p = le32(b, eocd + 16)
+    for _e in 0..count {
+        if p + 46 > n || le32(b, p) != 0x02014b50 {
+            break
+        }
+        let method = le16(b, p + 10)
+        let csize = le32(b, p + 20)
+        let usize = le32(b, p + 24)
+        let nlen = le16(b, p + 28)
+        let elen = le16(b, p + 30)
+        let clen = le16(b, p + 32)
+        let lho = le32(b, p + 42)
+        let name = std.text.from_utf8_slice(b[p + 46..p + 46 + nlen]) ?? ""
+        p = p + 46 + nlen + elen + clen
+        let wanted = (name.ends_with(".xml") || name.ends_with(".musicxml")) && !name.starts_with("META-INF")
+        if !wanted || lho + 30 > n {
+            continue
+        }
+        let data_at = lho + 30 + le16(b, lho + 26) + le16(b, lho + 28)
+        if data_at + csize > n {
+            continue
+        }
+        let raw = b[data_at..data_at + csize]
+        if method == 0 {
+            return std.text.from_utf8_slice(raw) ?? ""
+        }
+        if method == 8 {
+            let out = std.compress.deflate.inflate_raw(raw, usize + 1024) ?? []
+            return std.text.from_utf8(out) ?? ""
+        }
+    }
+    ""
+}
+
+test "a small score" {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "x">
+<score-partwise version="4.0">
+  <work><work-title>Prueba &amp; error</work-title></work>
+  <part-list><score-part id="P1"><part-name>Bandoneón</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>2</divisions><key><fifths>-1</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><staves>2</staves>
+        <clef number="1"><sign>G</sign></clef><clef number="2"><sign>F</sign></clef></attributes>
+      <direction><sound tempo="72"/></direction>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><staff>1</staff>
+        <notations><technical><down-bow/></technical></notations></note>
+      <note><chord/><pitch><step>E</step><octave>5</octave></pitch><duration>2</duration><staff>1</staff></note>
+      <note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>2</duration><tie type="start"/><staff>1</staff></note>
+      <backup><duration>4</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><staff>2</staff></note>
+    </measure>
+    <measure number="2">
+      <barline location="right"><repeat direction="backward"/></barline>
+      <note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>2</duration><tie type="stop"/><staff>1</staff></note>
+      <note><rest/><duration>2</duration><staff>1</staff></note>
+    </measure>
+  </part>
+</score-partwise>"#
+    let s = parse_musicxml(xml)
+    assert s.title == "Prueba & error"
+    assert s.parts.len() == 1
+    let p = s.parts[0].clone()
+    assert p.name == "Bandoneón"
+    assert p.staves == 2
+    assert !p.bass_clef
+    assert p.measures.len() == 2
+    assert p.measures[0].len == 2.0
+    assert p.measures[0].beats == 2
+    assert p.measures[0].bow == 1
+    assert p.measures[0].tempo == 72.0
+    assert p.measures[0].fifths == -1
+    assert p.measures[1].rep_end
+    assert p.measures[1].start == 2.0
+    // C5 and E5 together, then Bb4 tied over the bar (1.5 quarters), and C3 under them.
+    assert p.notes.len() == 4
+    assert p.notes[0].midi == 72 && p.notes[1].midi == 76 && p.notes[1].onset == 0.0
+    assert p.notes[2].midi == 70 && p.notes[2].onset == 1.0 && p.notes[2].dur == 2.0
+    assert p.notes[3].midi == 48 && p.notes[3].staff == 2 && p.notes[3].onset == 0.0
+}
+
+test "attributes and odd input" {
+    assert attr_of("<a id=\"P1\" x='2'>", "id") == "P1"
+    assert attr_of("<a id=\"P1\" x='2'>", "x") == "2"
+    assert attr_of("<a>", "id") == ""
+    assert parse_musicxml("not xml at all").parts.len() == 0
+    assert parse_musicxml("").parts.len() == 0
+    assert mxl_text([]) == ""
+}

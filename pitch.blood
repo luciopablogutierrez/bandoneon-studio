@@ -1,0 +1,152 @@
+namespace bando
+
+/// Samples read from the microphone each time: about 93 ms at 44.1 kHz.
+pub const TUNER_SAMPLES: u64 = 4096
+
+/// Decimation before the pitch search: bandoneon fundamentals sit below 2 kHz.
+priv const DECIMATE: u64 = 2
+
+/// Lowest and highest pitch it looks for, in Hz (below the low C2 of the left hand to above B6).
+priv const MIN_HZ: f32 = 60.0
+priv const MAX_HZ: f32 = 1600.0
+
+/// Root mean square of the signal, from 0 (silence) to about 1 (full scale).
+pub fn rms(samples: [i16]) -> f32 {
+    if samples.len() == 0 {
+        return 0.0
+    }
+    let acc: f32 = 0.0
+    for x in samples {
+        let y = x.to_f32() / 32768.0
+        acc += y * y
+    }
+    std.f32.sqrt(acc / samples.len().to_f32())
+}
+
+/// The fundamental frequency of `samples` (at `rate` Hz) times 100, or 0 when there is no clear
+/// pitch or it is too quiet. YIN: cumulative-mean-normalized difference, first dip under a
+/// threshold, refined with a parabola.
+pub fn detect_hz100(samples: [i16], rate: u64) -> u64 {
+    if rms(samples) < 0.004 {
+        return 0
+    }
+    // Box-filter and keep every DECIMATE-th sample.
+    let n = samples.len() / DECIMATE
+    let x: Vec<f32> = Vec.with_capacity(n)
+    for i in 0..n {
+        let acc: f32 = 0.0
+        for k in 0..DECIMATE {
+            acc += samples[i * DECIMATE + k].to_f32()
+        }
+        x.push(acc / 32768.0)
+    }
+    let r = rate.to_f32() / DECIMATE.to_f32()
+    let w = n / 2
+    let tmin = std.num.max((r / MAX_HZ).to_u64(), 2)
+    let tmax = std.num.min((r / MIN_HZ).to_u64() + 1, w - 1)
+    if tmax <= tmin + 2 {
+        return 0
+    }
+    // d'(tau) for tau in 0..=tmax.
+    let d: Vec<f32> = Vec.with_capacity(tmax + 1)
+    d.push(1.0)
+    let running: f32 = 0.0
+    for tau in 1..=tmax {
+        let acc: f32 = 0.0
+        for j in 0..w {
+            let diff = x[j] - x[j + tau]
+            acc += diff * diff
+        }
+        running += acc
+        d.push(if running > 0.0 { acc * tau.to_f32() / running } else { 1.0 })
+    }
+    // First dip under the threshold, then down to its bottom.
+    let best: u64 = 0
+    let tau = tmin
+    while tau < tmax {
+        if d[tau] < 0.15 {
+            while tau + 1 < tmax && d[tau + 1] < d[tau] {
+                tau += 1
+            }
+            best = tau
+            break
+        }
+        tau += 1
+    }
+    if best == 0 {
+        // No dip under the threshold: take the global minimum if it is clear enough.
+        let lowest: f32 = 1.0
+        for t in tmin..tmax {
+            if d[t] < lowest {
+                lowest = d[t]
+                best = t
+            }
+        }
+        if lowest > 0.35 {
+            return 0
+        }
+    }
+    let a = d[best - 1]
+    let b = d[best]
+    let c = d[best + 1]
+    let den = a - 2.0 * b + c
+    let shift = if den != 0.0 { std.f32.clamp(0.5 * (a - c) / den, -0.5, 0.5) } else { 0.0 }
+    let hz = r / (best.to_f32() + shift)
+    (hz * 100.0 + 0.5).to_u64()
+}
+
+/// Distance from equal temperament (A4 = 440 Hz): the nearest MIDI note and the offset in cents,
+/// stored as cents + 50 so it stays unsigned (0 is 50 cents flat, 50 in tune, 100 is 50 sharp).
+@derive(Copy, Eq)
+pub struct Tuning {
+    midi: u64
+    cents50: u64
+}
+
+pub fn tuning_of(hz100: u64) -> Tuning {
+    let hz = hz100.to_f32() / 100.0
+    let m = 69.0 + 12.0 * std.f32.log2(hz / 440.0)
+    let near = std.f32.round(m)
+    let cents = (m - near) * 100.0
+    Tuning { midi: near.to_u64(), cents50: std.f32.clamp(cents + 50.0 + 0.5, 0.0, 100.0).to_u64() }
+}
+
+pub const SAMPLE_RATE: u64 = 44100
+
+/// A test tone like a bandoneon voice: two reeds an octave apart with a few harmonics.
+pub fn reed_tone(midi: u64, n: u64) -> Vec<i16> {
+    let hz = 440.0 * std.f32.pow(2.0, (midi.to_f32() - 69.0) / 12.0)
+    let out: Vec<i16> = Vec.with_capacity(n)
+    for i in 0..n {
+        let t = i.to_f32() / SAMPLE_RATE.to_f32()
+        let x: f32 = 0.0
+        for k in 1..6u64 {
+            x += std.f32.sin(6.2831853 * hz * k.to_f32() * t) / k.to_f32()
+            x += 0.5 * std.f32.sin(6.2831853 * hz * 2.0 * k.to_f32() * t) / k.to_f32()
+        }
+        out.push((x * 6000.0).to_i16())
+    }
+    out
+}
+
+/// The note the microphone hears, or NONE.
+pub fn heard_midi(samples: [i16]) -> u64 {
+    let hz = detect_hz100(samples, SAMPLE_RATE)
+    if hz == 0 {
+        return NONE
+    }
+    tuning_of(hz).midi
+}
+
+test "it hears bandoneon notes" {
+    for midi in [48u64, 57, 60, 67, 72, 81] {
+        let pcm = reed_tone(midi, TUNER_SAMPLES)
+        let got = heard_midi(pcm)
+        assert got == midi || got == midi + 12
+    }
+}
+
+test "silence has no pitch" {
+    let quiet: Vec<i16> = Vec.filled(TUNER_SAMPLES, 0i16)
+    assert heard_midi(quiet) == NONE
+}

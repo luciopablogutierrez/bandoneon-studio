@@ -1,0 +1,441 @@
+namespace bando
+
+// ---- Scales ---------------------------------------------------------------------------------
+
+pub const SCALE_KINDS: [str; 4] = ["Mayor", "Menor natural", "Menor armónica", "Cromática"]
+priv const SCALE_STEPS: [[u64; 7]; 3] = [[0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10], [0, 2, 3, 5, 7, 8, 11]]
+
+/// Bellows choices for an exercise: always opening, always closing, or the bellows the
+/// keyboard needs, changing only when a note is missing.
+pub const BELLOWS_CHOICES: [str; 3] = ["Abriendo", "Cerrando", "Cambiando cuando hace falta"]
+pub const BELLOWS_MIXED: u64 = 2
+
+/// The first note of a scale on `root` for `hand`: around middle C for the right hand
+/// (from A3 up), an octave lower for the left.
+pub fn scale_start(root: u64, hand: u64) -> u64 {
+    if hand == HAND_RIGHT {
+        let m = 60 + root % 12
+        m
+    } else {
+        48 + root % 12
+    }
+}
+
+/// The scale up and back down over `octaves` octaves, as MIDI notes.
+pub fn scale_notes(root: u64, kind: u64, hand: u64, octaves: u64) -> Vec<u64> {
+    let up: Vec<u64> = []
+    let start = scale_start(root, hand)
+    for o in 0..octaves {
+        if kind == 3 {
+            for k in 0..12u64 {
+                up.push(start + o * 12 + k)
+            }
+        } else {
+            for k in 0..7u64 {
+                up.push(start + o * 12 + SCALE_STEPS[kind][k])
+            }
+        }
+    }
+    up.push(start + octaves * 12)
+    let out = up.clone()
+    let k = up.len() - 1
+    while k > 0 {
+        k -= 1
+        out.push(up[k])
+    }
+    out
+}
+
+/// One bellows direction per note. In the mixed choice the bellows keeps its direction
+/// until a note is missing in it.
+pub fn note_dirs(notes: [u64], hand: u64, choice: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let cur = DIR_OPEN
+    for m in notes {
+        if choice == BELLOWS_MIXED {
+            if find_key(hand, cur, m) == NONE && find_key(hand, 1 - cur, m) != NONE {
+                cur = 1 - cur
+            }
+            out.push(cur)
+        } else {
+            out.push(choice)
+        }
+    }
+    out
+}
+
+// ---- Chords for the left hand ---------------------------------------------------------------
+
+/// A chord symbol read: root pitch class and the intervals above it.
+pub struct Chord {
+    root: u64
+    tones: Vec<u64>
+    name: str
+}
+
+priv fn letter_pc(b: u8) -> u64 {
+    match b {
+        67 => 0
+        68 => 2
+        69 => 4
+        70 => 5
+        71 => 7
+        65 => 9
+        _ => 11
+    }
+}
+
+/// Reads "Dm", "A7", "Bb7", "Cm7", "Bbmaj7", "Aø7", "F#°7", "Dm/A" (the bass after the
+/// slash is ignored).
+pub fn parse_chord(sym: str) -> Chord {
+    let s = sym.trim()
+    if s.is_empty() {
+        return Chord { root: 0, tones: [], name: "" }
+    }
+    let root = letter_pc(s.byte(0))
+    let i: u64 = 1
+    if s.len() > 1 && s.byte(1) == 98 {
+        root = (root + 11) % 12
+        i = 2
+    } else if s.len() > 1 && s.byte(1) == 35 {
+        root = (root + 1) % 12
+        i = 2
+    }
+    let slash = s.find("/") ?? s.len()
+    let q = s[i..slash].clone()
+    let tones: Vec<u64> = if q == "" {
+        [0, 4, 7]
+    } else if q == "m" {
+        [0, 3, 7]
+    } else if q == "7" {
+        [0, 4, 7, 10]
+    } else if q == "m7" {
+        [0, 3, 7, 10]
+    } else if q == "maj7" {
+        [0, 4, 7, 11]
+    } else if q == "mmaj7" || q == "m(maj7)" {
+        [0, 3, 7, 11]
+    } else if q == "+maj7" || q == "+(maj7)" {
+        [0, 4, 8, 11]
+    } else if q == "+" {
+        [0, 4, 8]
+    } else if q == "ø7" || q == "m7b5" {
+        [0, 3, 6, 10]
+    } else if q == "°7" || q == "dim7" || q == "°" {
+        [0, 3, 6, 9]
+    } else if q == "m6" {
+        [0, 3, 7, 9]
+    } else if q == "6" {
+        [0, 4, 7, 9]
+    } else {
+        [0, 4, 7]
+    }
+    Chord { root: root, tones: tones, name: s.clone() }
+}
+
+/// A left-hand voicing: the bass (low root) and up to three chord notes above it, all on
+/// buttons the bellows direction has. `missing` counts chord tones it could not place.
+pub struct Voicing {
+    bass: u64
+    notes: Vec<u64>
+    missing: u64
+}
+
+priv fn nearest_on_left(dir: u64, pc: u64, lo: u64, hi: u64, centre: u64) -> u64 {
+    let best: u64 = NONE
+    let dist: u64 = 1000
+    for m in lo..=hi {
+        if m % 12 == pc % 12 && find_key(HAND_LEFT, dir, m) != NONE {
+            let d = if m > centre { m - centre } else { centre - m }
+            if d < dist {
+                dist = d
+                best = m
+            }
+        }
+    }
+    best
+}
+
+/// Voices `c` for the left hand with the bellows going `dir`: the root low (C2 to B3) and
+/// the third, the seventh (or fifth) and the fifth around G3, the marcato register.
+pub fn voice_chord(c: Chord, dir: u64) -> Voicing {
+    // Major and minor triads take the position the keyboard charts recommend.
+    if c.tones.len() == 3 && c.tones[2] == 7 {
+        let chart = chart_position(c.root, c.tones[1] == 3, dir)
+        if chart.len() > 0 {
+            let sorted = chart.clone()
+            sorted.sort()
+            let rest: Vec<u64> = []
+            for k in 1..sorted.len() {
+                rest.push(sorted[k])
+            }
+            return Voicing { bass: sorted[0], notes: rest, missing: 0 }
+        }
+    }
+    let bass = nearest_on_left(dir, c.root, 36, 55, 43)
+    let notes: Vec<u64> = []
+    let missing: u64 = if bass == NONE { 1 } else { 0 }
+    // Third first, then seventh, then fifth: the notes that say what the chord is.
+    let order: Vec<u64> = []
+    if c.tones.len() > 1 {
+        order.push(c.tones[1])
+    }
+    if c.tones.len() > 3 {
+        order.push(c.tones[3])
+    }
+    if c.tones.len() > 2 {
+        order.push(c.tones[2])
+    }
+    for iv in order {
+        let m = nearest_on_left(dir, c.root + iv, 50, 69, 57)
+        if m == NONE {
+            missing += 1
+        } else if !notes.contains(m) {
+            notes.push(m)
+        }
+    }
+    notes.sort()
+    Voicing { bass: bass, notes: notes, missing: missing }
+}
+
+/// A chord progression from the tango repertoire, in the public domain, bar by bar.
+/// A bar with two chords splits it: "Dm Bb7".
+pub struct Progression {
+    title: str
+    detail: str
+    bars: Vec<str>
+}
+
+pub fn progressions() -> Vec<Progression> {
+    [
+        Progression { title: "Tónica y dominante en Re menor", detail: "Dm y A7: el par que más se repite en el tango.", bars: ["Dm", "A7", "A7", "Dm", "Dm", "A7", "A7", "Dm"] },
+        Progression { title: "Tónica y dominante en La menor", detail: "Am y E7, la misma idea un tono más arriba.", bars: ["Am", "E7", "E7", "Am", "Am", "E7", "E7", "Am"] },
+        Progression { title: "Felicia (E. Saborido), parte A", detail: "Dm, Gm y A7: tónica, subdominante y dominante.", bars: ["Dm", "Gm", "A7", "Dm", "Dm", "Gm", "A7", "Dm"] },
+        Progression { title: "Don Juan (E. Ponzio), parte A", detail: "En La mayor con A, E7 y D.", bars: ["A", "E7", "E7", "A", "A", "E7", "D", "A"] },
+        Progression { title: "El porteñito (A. Villoldo), parte A", detail: "Dominantes encadenadas: B7, E7, A7 hasta volver a D.", bars: ["D", "A7", "A7", "D", "B7", "E7", "A7", "D"] },
+        Progression { title: "Derecho viejo (E. Arolas), parte A", detail: "Fa menor con su dominante C7.", bars: ["Fm", "C7", "C7", "Fm", "Fm", "C7", "C7", "Fm"] },
+        Progression { title: "El choclo (A. Villoldo), parte A", detail: "Re menor con el Bb7 que lleva al A7.", bars: ["Dm", "Dm", "Dm Bb7", "A7", "A7", "A7", "A7", "Dm", "Dm", "Dm", "D7", "Gm", "Gm A7", "Dm", "A7", "Dm"] },
+        Progression { title: "La cumparsita (G. Matos Rodríguez), parte A", detail: "Sol menor: D7, Gm y Cm.", bars: ["D7", "D7", "Gm", "Gm", "D7", "D7", "Gm", "Gm", "Cm", "Cm", "Gm", "Gm", "D7", "D7", "Gm", "Gm"] },
+        Progression { title: "II-V-I en Re menor", detail: "Eø7, A7 y Dm: la cadencia base del lenguaje del tango.", bars: ["Eø7", "A7", "Dm", "Dm", "Eø7", "A7", "Dm", "Dm"] },
+        Progression { title: "Andaluza en Re menor", detail: "Dm, C, Bb y A7: el bajo baja por grados.", bars: ["Dm", "C", "Bb", "A7", "Dm", "C", "Bb", "A7"] },
+        Progression { title: "Círculo pequeño en Do", detail: "Dm, G7, C y A7, el recorrido de El bandoneón intuitivo.", bars: ["Dm", "G7", "C", "A7", "Dm", "G7", "C", "C"] },
+    ]
+}
+
+/// The chords of bar `bar` of a progression ("Dm Bb7" gives two).
+pub fn bar_chords(p: Progression, bar: u64) -> Vec<Chord> {
+    let out: Vec<Chord> = []
+    if bar >= p.bars.len() {
+        return out
+    }
+    for part in p.bars[bar].split(" ") {
+        if !part.trim().is_empty() {
+            out.push(parse_chord(part))
+        }
+    }
+    out
+}
+
+/// The progression as marcato in four for the left hand: on each beat the chord, with the
+/// bass on beats one and three. Returns the steps (packed chords), one bellows direction per
+/// bar and the chord names per bar.
+pub struct ChordDrill {
+    steps: Vec<u64>
+    dirs: Vec<u64>
+    names: Vec<str>
+}
+
+pub fn chord_drill(p: Progression) -> ChordDrill {
+    chord_drill_bars(p.bars, 0)
+}
+
+/// Accompaniment patterns: marcato in four (the chord on every beat, the bass with it on one
+/// and three) or bass and chord (the bass alone on one and three, the chord on two and four).
+pub const ACCOMP_NAMES: [str; 2] = ["Marcato en cuatro", "Bajo y acorde"]
+
+pub fn chord_drill_bars(bars: [str], pattern: u64) -> ChordDrill {
+    let p = Progression { title: "", detail: "", bars: bars.to_vec() }
+    let steps: Vec<u64> = []
+    let dirs: Vec<u64> = []
+    let names: Vec<str> = []
+    let cur = DIR_OPEN
+    for b in 0..p.bars.len() {
+        let chords = bar_chords(p, b)
+        // The direction that voices every chord of the bar; on a tie keep the bellows going.
+        let miss_cur: u64 = 0
+        let miss_other: u64 = 0
+        for c in chords {
+            miss_cur += voice_chord(c, cur).missing
+            miss_other += voice_chord(c, 1 - cur).missing
+        }
+        if miss_other < miss_cur {
+            cur = 1 - cur
+        }
+        dirs.push(cur)
+        names.push(p.bars[b].clone())
+        let per = 4 / std.num.max(chords.len(), 1)
+        for c in chords {
+            let vo = voice_chord(c, cur)
+            for beat in 0..per {
+                let tones: Vec<u64> = []
+                let bass_beat = beat == 0 || beat == 2
+                if bass_beat && vo.bass != NONE {
+                    tones.push(vo.bass)
+                }
+                if pattern == 0 || !bass_beat || vo.bass == NONE {
+                    for t in vo.notes {
+                        tones.push(t)
+                    }
+                }
+                steps.push(chord_of(tones))
+            }
+        }
+    }
+    ChordDrill { steps: steps, dirs: dirs, names: names }
+}
+
+// ---- Quiz -----------------------------------------------------------------------------------
+
+/// The question kinds of the button game.
+pub const QUIZ_KINDS: [str; 2] = ["¿Qué nota es?", "¿Dónde está?"]
+pub const QUIZ_LEVELS: [str; 3] = ["Notas naturales", "Todas las notas", "Las dos direcciones"]
+
+/// A simple generator (xorshift) for the questions.
+pub fn next_rand(seed: u64) -> u64 {
+    let x = seed | 1
+    x = x ^ ((x << 13) % 18446744073709551615)
+    x = x ^ (x >> 7)
+    x = x ^ ((x << 17) % 18446744073709551615)
+    x
+}
+
+/// Buttons a quiz may ask about: all of the hand, or only those with a natural note.
+pub fn quiz_pool(hand: u64, dir: u64, level: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..key_count(hand) {
+        if level > 0 || is_natural(key_note(hand, i, dir)) {
+            out.push(i)
+        }
+    }
+    out
+}
+
+test "scales" {
+    let c = scale_notes(0, 0, HAND_RIGHT, 1)
+    assert c.len() == 15
+    assert c[0] == 60 && c[7] == 72 && c[14] == 60
+    let a = scale_notes(9, 2, HAND_RIGHT, 1)
+    assert a[0] == 69 && a[6] == 80
+    let l = scale_notes(2, 1, HAND_LEFT, 1)
+    assert l[0] == 50
+    // The mixed bellows always finds every note of C major on the right hand.
+    let d = note_dirs(c, HAND_RIGHT, BELLOWS_MIXED)
+    for i in 0..c.len() {
+        assert find_key(HAND_RIGHT, d[i], c[i]) != NONE
+    }
+}
+
+test "chords" {
+    let dm = parse_chord("Dm")
+    assert dm.root == 2 && dm.tones.len() == 3 && dm.tones[1] == 3
+    let bb = parse_chord("Bb7")
+    assert bb.root == 10 && bb.tones[3] == 10
+    let h = parse_chord("Aø7")
+    assert h.root == 9 && h.tones[2] == 6
+    assert parse_chord("F#°7").root == 6
+    assert parse_chord("Dm/A").root == 2
+    // A7 and Dm voice completely in at least one direction.
+    for sym in ["Dm", "A7", "Gm", "E7", "Am"] {
+        let c = parse_chord(sym)
+        let best = std.num.min(voice_chord(c, DIR_OPEN).missing, voice_chord(c, DIR_CLOSE).missing)
+        assert best == 0
+    }
+    let drill = chord_drill(progressions()[0])
+    assert drill.dirs.len() == 8
+    assert drill.steps.len() == 32
+}
+
+test "quiz pool" {
+    let p = quiz_pool(HAND_RIGHT, DIR_OPEN, 0)
+    assert p.len() > 10
+    for i in p {
+        assert is_natural(key_note(HAND_RIGHT, i, DIR_OPEN))
+    }
+    assert quiz_pool(HAND_LEFT, DIR_CLOSE, 1).len() == 33
+    assert next_rand(5) != next_rand(6)
+}
+
+// ---- Recommended left-hand positions ---------------------------------------------------------
+
+/// The recommended position of each major and minor triad on the left hand, from the chord
+/// charts of "Teclado Bando" (M. Segura Herrera, 2007): chord, notes opening, notes closing.
+/// The chart's F#m prints a B where the chord's A goes; here it is the A on the next button.
+pub const CHART_CHORDS: [[str; 3]; 24] = [
+    ["C", "C4 E3 G3 C3", "C4 E3 G3 C3"],
+    ["D", "D3 F#4 A3 D4", "D4 F#3 A2 D3"],
+    ["C#", "C#3 F3 G#2 C#4", "C#3 F3 G#3 C#4"],
+    ["E", "E4 G#3 B3 E3", "E3 G#3 B3 E4"],
+    ["D#", "D#2 G3 A#3 D#3", "D#4 G3 A#3 D#3"],
+    ["F", "F3 A3 C4 F4", "F3 A3 C4 F4"],
+    ["G", "G3 B3 D4 G2", "G3 B3 D4 G2"],
+    ["F#", "F#2 A#3 C#4 F#3", "F#3 A#3 C#3 F#4"],
+    ["A", "A3 C#4 E3 A2", "A2 C#4 E3 A3"],
+    ["G#", "G#3 C4 D#4 G#2", "G#2 C4 D#3 G#3"],
+    ["B", "B3 D#3 F#4 B2", "B3 D#3 F#3 B2"],
+    ["A#", "A#3 D3 F4 A#2", "A#3 D4 F4 A#2"],
+    ["Cm", "C4 D#3 G3 C3", "C4 D#3 G3 C3"],
+    ["Dm", "D3 F4 A3 D4", "D4 F3 A2 D3"],
+    ["C#m", "C#3 E3 G#2 C#4", "C#3 E2 G#3 C#4"],
+    ["Em", "E4 G3 B3 E3", "E3 G3 B3 E4"],
+    ["D#m", "D#4 F#2 A#3 D#3", "D#4 F#2 A#3 D#3"],
+    ["Fm", "F3 G#3 C4 F4", "F3 G#4 C4 F4"],
+    ["Gm", "G3 A#3 D4 G2", "G3 A#3 D4 G2"],
+    ["F#m", "F#2 A3 C#4 F#3", "F#3 A2 C#4 F#4"],
+    ["Am", "A3 C4 E3 A2", "A2 C4 E3 A3"],
+    ["G#m", "G#3 B3 D#3 G#2", "G#2 B3 D#3 G#3"],
+    ["Bm", "B3 D3 F#4 B2", "B3 D4 F#3 B2"],
+    ["A#m", "A#3 C#3 F4 A#2", "A#3 C#3 F4 A#2"],
+]
+
+priv fn sci(name: str) -> u64 {
+    let pc = letter_pc(name.byte(0))
+    let i: u64 = 1
+    if name.byte(1) == 35 {
+        pc = pc + 1
+        i = 2
+    }
+    let oct = std.num.parse_u64(name[i..name.len()].clone()) ?? 3
+    pc + (oct + 1) * 12
+}
+
+/// The chart's position for a triad with this root and quality (minor or not), or an empty
+/// list when the chart has none for it (sevenths, diminished...).
+pub fn chart_position(root: u64, minor: bool, dir: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for row in CHART_CHORDS {
+        let c = parse_chord(row[0])
+        let is_minor = c.tones.len() > 1 && c.tones[1] == 3
+        if c.root == root % 12 && is_minor == minor {
+            for w in row[1 + dir].split(" ") {
+                if !w.is_empty() {
+                    out.push(sci(w))
+                }
+            }
+        }
+    }
+    out
+}
+
+test "the chart positions are on the keyboard" {
+    for row in CHART_CHORDS {
+        let c = parse_chord(row[0])
+        for d in 0..2u64 {
+            let ns = chart_position(c.root, c.tones[1] == 3, d)
+            assert ns.len() == 4
+            for m in ns {
+                assert find_key(HAND_LEFT, d, m) != NONE
+                assert c.tones.contains((m + 12 - c.root) % 12)
+            }
+        }
+    }
+}

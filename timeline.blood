@@ -1,0 +1,305 @@
+namespace bando
+
+/// One measure as played, after repeats and voltas: which written measure, when it starts
+/// and how long it lasts, in seconds at 100 % speed.
+@derive(Copy)
+pub struct Bar {
+    measure: u64
+    t0: f64
+    secs: f64
+    beats: u64
+    bpm: f64
+}
+
+/// One note to play: when (seconds at 100 %), how long, which pitch, which hand and bar.
+@derive(Copy)
+pub struct Ev {
+    t: f64
+    dur: f64
+    midi: u64
+    hand: u64
+    bar: u64
+}
+
+pub struct Timeline {
+    bars: Vec<Bar>
+    evs: Vec<Ev>
+}
+
+pub fn Timeline.empty() -> Timeline {
+    Timeline { bars: [], evs: [] }
+}
+
+pub fn Timeline.total(tl: Timeline) -> f64 {
+    if tl.bars.len() == 0 {
+        return 0.0
+    }
+    let last = tl.bars[tl.bars.len() - 1]
+    last.t0 + last.secs
+}
+
+/// The order measures are played in: repeat signs go back once, and volta brackets
+/// play on their pass only.
+pub fn play_order(ms: [XMeasure]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let n = ms.len()
+    let i: u64 = 0
+    let start: u64 = 0
+    let pass: u64 = 1
+    let guard: u64 = 0
+    while i < n && guard < 4000 {
+        guard += 1
+        let m = ms[i]
+        if m.rep_start && pass == 1 {
+            start = i
+        }
+        if m.ending > 0 && m.ending != pass {
+            // A volta for another pass. Skipping the first volta on the second pass also
+            // ends the repeat.
+            i += 1
+            continue
+        }
+        out.push(i)
+        if m.rep_end && pass == 1 {
+            pass = 2
+            i = start
+            continue
+        }
+        if m.rep_end || (m.ending > 0 && pass > 1) {
+            pass = 1
+            start = i + 1
+        }
+        i += 1
+    }
+    out
+}
+
+/// Which hand plays a note of `part`: the upper staff is the right hand and the lower the
+/// left, as in bandoneon scores; a one-staff part goes to the left hand only when it is in
+/// bass clef.
+pub fn hand_for(part: XPart, staff: u64) -> u64 {
+    if part.staves >= 2 {
+        if staff >= 2 { HAND_LEFT } else { HAND_RIGHT }
+    } else if part.bass_clef {
+        HAND_LEFT
+    } else {
+        HAND_RIGHT
+    }
+}
+
+/// Builds the timeline of `part`, with `default_bpm` until the score names a tempo.
+pub fn build_timeline(part: XPart, default_bpm: f64) -> Timeline {
+    let order = play_order(part.measures)
+    let bars: Vec<Bar> = []
+    let evs: Vec<Ev> = []
+    let bpm = default_bpm
+    let t: f64 = 0.0
+    // Tempo marks apply from their measure on, in the written order.
+    let tempo_at: Vec<f64> = []
+    let cur = default_bpm
+    for m in part.measures {
+        if m.tempo > 0.0 {
+            cur = m.tempo
+        }
+        tempo_at.push(cur)
+    }
+    // Notes by measure, so each pass through a measure finds its notes quickly.
+    let first_note: Vec<u64> = Vec.filled(part.measures.len() + 1, part.notes.len())
+    let k = part.notes.len()
+    while k > 0 {
+        k -= 1
+        let mi = part.notes[k].measure
+        if mi < part.measures.len() {
+            first_note[mi] = k
+        }
+    }
+    for bi in 0..order.len() {
+        let mi = order[bi]
+        let m = part.measures[mi]
+        bpm = tempo_at[mi]
+        let spq = 60.0 / bpm
+        let secs = m.len * spq
+        bars.push(Bar { measure: mi, t0: t, secs: secs, beats: m.beats, bpm: bpm })
+        let j = first_note[mi]
+        while j < part.notes.len() && part.notes[j].measure == mi {
+            let nt = part.notes[j]
+            evs.push(Ev { t: t + (nt.onset - m.start) * spq, dur: std.f64.max(nt.dur * spq, 0.06), midi: nt.midi, hand: hand_for(part, nt.staff), bar: bi })
+            j += 1
+        }
+        t = t + secs
+    }
+    evs.sort_by { (a: Ev, b: Ev) -> std.Ordering => if a.t < b.t { .Less } else if a.t > b.t { .Greater } else { .Equal } }
+    Timeline { bars: bars, evs: evs }
+}
+
+/// Notes of bar `b` that the keyboard cannot play with the bellows going `dir`.
+pub fn missing_in(tl: Timeline, b: u64, dir: u64) -> u64 {
+    let miss: u64 = 0
+    for e in tl.evs {
+        if e.bar == b && find_any(e.hand, dir, e.midi) == NONE {
+            miss += 1
+        }
+    }
+    miss
+}
+
+/// Notes of bar `b` played on the other hand than the score asks, because their hand
+/// lacks them in `dir`.
+pub fn swapped_in(tl: Timeline, b: u64, dir: u64) -> u64 {
+    let n: u64 = 0
+    for e in tl.evs {
+        if e.bar == b && find_key(e.hand, dir, e.midi) == NONE {
+            n += 1
+        }
+    }
+    n
+}
+
+/// A bellows direction for every bar: bow marks in the score win; otherwise the direction
+/// that can play the bar (fewest missing notes, then fewest hand swaps), keeping the current
+/// direction on ties and turning the bellows after four bars in one direction, when the next
+/// bar allows it, so the bellows never runs out.
+pub fn suggest_dirs(tl: Timeline, part: XPart) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let cur = DIR_OPEN
+    let run: u64 = 0
+    let has_bows = false
+    for m in part.measures {
+        if m.bow > 0 {
+            has_bows = true
+        }
+    }
+    for b in 0..tl.bars.len() {
+        let mi = tl.bars[b].measure
+        let choice = cur
+        if has_bows {
+            let bow = part.measures[mi].bow
+            if bow == 1 {
+                choice = DIR_OPEN
+            } else if bow == 2 {
+                choice = DIR_CLOSE
+            }
+        } else {
+            let cost_cur = missing_in(tl, b, cur) * 100 + swapped_in(tl, b, cur)
+            let other = 1 - cur
+            let cost_other = missing_in(tl, b, other) * 100 + swapped_in(tl, b, other)
+            if cost_other < cost_cur || (cost_other == cost_cur && run >= 4) {
+                choice = other
+            }
+        }
+        if choice == cur {
+            run += 1
+        } else {
+            run = 1
+        }
+        cur = choice
+        out.push(choice)
+    }
+    out
+}
+
+/// The bar sounding at `t` seconds (at 100 %).
+pub fn bar_at(tl: Timeline, t: f64) -> u64 {
+    let n = tl.bars.len()
+    if n == 0 {
+        return 0
+    }
+    for b in 0..n {
+        if t < tl.bars[b].t0 + tl.bars[b].secs {
+            return b
+        }
+    }
+    n - 1
+}
+
+/// A timeline from a plain list of steps for the exercises: each step is a MIDI note, a
+/// chord packed as notes in 8-bit fields (lowest first) or 0 for a rest, lasting `lens[i]`
+/// eighth notes (2 when missing), at `bpm` quarter notes a minute, in bars of `beats` quarters.
+pub fn exercise_timeline(steps: [u64], lens: [u64], hand: u64, beats: u64, bpm: f64) -> Timeline {
+    let bars: Vec<Bar> = []
+    let evs: Vec<Ev> = []
+    let spe = 30.0 / bpm
+    let per_bar = beats * 2
+    let t: f64 = 0.0
+    let at: u64 = 0
+    for i in 0..steps.len() {
+        let len: u64 = if i < lens.len() { std.num.max(lens[i], 1) } else { 2 }
+        let bar = at / per_bar
+        let x = steps[i]
+        while x > 0 {
+            let midi = x % 256
+            if midi > 0 {
+                evs.push(Ev { t: t, dur: len.to_f64() * spe * 0.92, midi: midi, hand: hand, bar: bar })
+            }
+            x = x / 256
+        }
+        t = t + len.to_f64() * spe
+        at += len
+    }
+    let nbars = (at + per_bar - 1) / per_bar
+    for b in 0..nbars {
+        bars.push(Bar { measure: b, t0: (b * per_bar).to_f64() * spe, secs: per_bar.to_f64() * spe, beats: beats, bpm: bpm })
+    }
+    Timeline { bars: bars, evs: evs }
+}
+
+/// Packs up to eight notes into one exercise step.
+pub fn chord_of(notes: [u64]) -> u64 {
+    let x: u64 = 0
+    let k = notes.len()
+    while k > 0 {
+        k -= 1
+        x = x * 256 + notes[k]
+    }
+    x
+}
+
+test "repeats and voltas" {
+    let ms: Vec<XMeasure> = []
+    for i in 0..5u64 {
+        ms.push(XMeasure { start: i.to_f64() * 4.0, len: 4.0 })
+    }
+    // ||: 0 1 | 2 (volta 1) :|| 3 (volta 2) | 4
+    ms[0].rep_start = true
+    ms[2].ending = 1
+    ms[2].rep_end = true
+    ms[3].ending = 2
+    let order = play_order(ms)
+    assert order.len() == 7
+    assert order[0] == 0 && order[1] == 1 && order[2] == 2 && order[3] == 0 && order[4] == 1 && order[5] == 3 && order[6] == 4
+    // No repeats: straight through.
+    let plain: Vec<XMeasure> = []
+    plain.push(XMeasure { start: 0.0, len: 4.0 })
+    plain.push(XMeasure { start: 4.0, len: 4.0 })
+    assert play_order(plain).len() == 2
+}
+
+test "a timeline in seconds" {
+    let p = parse_musicxml(r#"<score-partwise><part-list><score-part id="P1"><part-name>B</part-name></score-part></part-list>
+<part id="P1"><measure number="1"><attributes><divisions>1</divisions><staves>2</staves></attributes><sound tempo="120"/>
+<note><pitch><step>A</step><octave>4</octave></pitch><duration>2</duration><staff>1</staff></note>
+<note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration><staff>1</staff></note>
+<backup><duration>4</duration></backup>
+<note><pitch><step>A</step><octave>2</octave></pitch><duration>4</duration><staff>2</staff></note>
+</measure></part></score-partwise>"#).parts[0].clone()
+    let tl = build_timeline(p, 90.0)
+    assert tl.bars.len() == 1
+    assert tl.bars[0].secs == 2.0
+    assert tl.evs.len() == 3
+    assert tl.evs[0].t == 0.0
+    assert tl.evs[2].t == 1.0 && tl.evs[2].midi == 71
+    assert tl.total() == 2.0
+    let low = tl.evs[0].midi == 45 || tl.evs[1].midi == 45
+    assert low
+    let dirs = suggest_dirs(tl, p)
+    assert dirs.len() == 1
+    assert missing_in(tl, 0, dirs[0]) == 0
+}
+
+test "exercise timelines and chords" {
+    let c = chord_of([50, 53, 57])
+    let tl = exercise_timeline([60, 62, c], [2, 2, 4], HAND_RIGHT, 4, 60.0)
+    assert tl.evs.len() == 5
+    assert tl.bars.len() == 1
+    assert tl.evs[2].midi == 50 && tl.evs[4].midi == 57 && tl.evs[4].t == 2.0
+}

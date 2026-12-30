@@ -1,0 +1,122 @@
+namespace bando
+
+/// Lookups over the button maps in layout_data.blood.
+///
+/// Hands: HAND_RIGHT (38 buttons, the treble) and HAND_LEFT (33, the bass).
+/// Bellows: DIR_OPEN (abriendo) and DIR_CLOSE (cerrando). 71 buttons x 2 directions = 142 voices.
+pub const HAND_RIGHT: u64 = 0
+pub const HAND_LEFT: u64 = 1
+pub const DIR_OPEN: u64 = 0
+pub const DIR_CLOSE: u64 = 1
+pub const NONE: u64 = 999
+
+pub fn key_count(hand: u64) -> u64 {
+    if hand == HAND_RIGHT { RIGHT_KEYS.len() } else { LEFT_KEYS.len() }
+}
+
+pub fn key_of(hand: u64, i: u64) -> Key {
+    if hand == HAND_RIGHT { RIGHT_KEYS[i] } else { LEFT_KEYS[i] }
+}
+
+/// The note button `i` sounds in direction `dir`.
+pub fn key_note(hand: u64, i: u64, dir: u64) -> u64 {
+    let k = key_of(hand, i)
+    if dir == DIR_CLOSE { k.close } else { k.open }
+}
+
+/// The first button of `hand` that sounds `midi` in `dir`, or NONE.
+pub fn find_key(hand: u64, dir: u64, midi: u64) -> u64 {
+    for i in 0..key_count(hand) {
+        if key_note(hand, i, dir) == midi {
+            return i
+        }
+    }
+    NONE
+}
+
+/// The hand and button for `midi` in `dir`, trying `hand` first and then the other hand.
+/// Packs hand * 1000 + button; NONE when neither hand has it in that direction.
+pub fn find_any(hand: u64, dir: u64, midi: u64) -> u64 {
+    let k = find_key(hand, dir, midi)
+    if k != NONE {
+        return hand * 1000 + k
+    }
+    let other = 1 - hand
+    let j = find_key(other, dir, midi)
+    if j != NONE { other * 1000 + j } else { NONE }
+}
+
+pub fn chart_w(hand: u64) -> f32 {
+    if hand == HAND_RIGHT { RIGHT_W } else { LEFT_W }
+}
+
+pub fn chart_h(hand: u64) -> f32 {
+    if hand == HAND_RIGHT { RIGHT_H } else { LEFT_H }
+}
+
+/// Lowest and highest notes a hand has in either direction.
+pub fn hand_low(hand: u64) -> u64 {
+    let lo: u64 = 200
+    for i in 0..key_count(hand) {
+        lo = std.num.min(lo, std.num.min(key_note(hand, i, DIR_OPEN), key_note(hand, i, DIR_CLOSE)))
+    }
+    lo
+}
+
+pub fn hand_high(hand: u64) -> u64 {
+    let hi: u64 = 0
+    for i in 0..key_count(hand) {
+        hi = std.num.max(hi, std.num.max(key_note(hand, i, DIR_OPEN), key_note(hand, i, DIR_CLOSE)))
+    }
+    hi
+}
+
+/// Buttons that sound the same note opening and closing (handy pivots for changing bellows).
+pub fn same_both_ways(hand: u64, i: u64) -> bool {
+    key_note(hand, i, DIR_OPEN) == key_note(hand, i, DIR_CLOSE)
+}
+
+test "142 voices" {
+    assert key_count(HAND_RIGHT) == 38
+    assert key_count(HAND_LEFT) == 33
+    assert (key_count(HAND_RIGHT) + key_count(HAND_LEFT)) * 2 == 142
+}
+
+test "ranges of each hand" {
+    // Right hand: A3 to B6; left hand: C2 to B4.
+    assert hand_low(HAND_RIGHT) == 57
+    assert hand_high(HAND_RIGHT) == 95
+    assert hand_low(HAND_LEFT) == 36
+    assert hand_high(HAND_LEFT) == 71
+}
+
+test "the right hand is chromatic over its range except B-flat 6" {
+    for m in 57..96u64 {
+        let has = find_key(HAND_RIGHT, DIR_OPEN, m) != NONE || find_key(HAND_RIGHT, DIR_CLOSE, m) != NONE
+        assert has == (m != 94)
+    }
+}
+
+test "well-known buttons" {
+    // The lowest right-hand buttons: A and A-sharp 3, the same both ways.
+    let a = find_key(HAND_RIGHT, DIR_OPEN, 57)
+    assert a != NONE && same_both_ways(HAND_RIGHT, a)
+    // Middle C on the left hand opening is B3 closing.
+    let c = find_key(HAND_LEFT, DIR_OPEN, 60)
+    assert c != NONE
+    assert key_note(HAND_LEFT, c, DIR_CLOSE) == 59
+    assert find_any(HAND_RIGHT, DIR_OPEN, 40) == 1000 + find_key(HAND_LEFT, DIR_OPEN, 40)
+    assert find_any(HAND_RIGHT, DIR_OPEN, 10) == NONE
+}
+
+test "buttons do not overlap" {
+    for h in 0..2u64 {
+        for i in 0..key_count(h) {
+            for j in (i + 1)..key_count(h) {
+                let dx = key_of(h, i).x - key_of(h, j).x
+                let dy = key_of(h, i).y - key_of(h, j).y
+                assert dx * dx + dy * dy >= 46.0 * 46.0
+            }
+        }
+    }
+}
