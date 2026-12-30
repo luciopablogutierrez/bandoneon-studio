@@ -2,9 +2,8 @@
 # attaches it to the release next to the Windows zip.
 name: macOS build
 
+# Started by hand (Actions > macOS build > Run workflow), or for a release tag pushed by hand.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:

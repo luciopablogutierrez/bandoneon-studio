@@ -20,10 +20,26 @@ A desktop app for learning the Argentine bandoneon. It shows both keyboards of a
 
 ## Download
 
+### Windows
+
 1. Download [`BandoneonStudio-portable.zip`](https://github.com/luciopablogutierrez/bandoneon-studio/releases/latest/download/BandoneonStudio-portable.zip) from the [latest release](https://github.com/luciopablogutierrez/bandoneon-studio/releases/latest).
 2. Unzip it anywhere and open `bandoneon-studio.exe`. To add it to the Start menu, right-click `install.ps1` > **Run with PowerShell** (no administrator rights needed; `uninstall.ps1` removes it).
 
-It runs on 64-bit Windows 10 and 11. The exe is not signed, so Windows SmartScreen may warn the first time: click **More info** > **Run anyway**. The interface comes in Spanish, English, French, German, Chinese and Japanese: the button next to the tuning switches language, and the app remembers your choice. The English, French and German texts follow each language's own music terms (for example *auf Zug* and *auf Druck* for the bellows in German); the Chinese and Japanese translations have not yet been reviewed by a native speaker. Note names on the buttons stay in Do Re Mi or C D E, whichever you choose.
+It runs on 64-bit Windows 10 and 11. The exe is not signed, so Windows SmartScreen may warn the first time: click **More info** > **Run anyway**.
+
+### Mac
+
+There is no ready-made Mac download yet, and the Mac version has not been tested on a real Mac: if something fails, please [open an issue](https://github.com/luciopablogutierrez/bandoneon-studio/issues). On a Mac with Apple Silicon (M1 or later) and macOS 15 or later, you can build the app yourself with one command:
+
+1. Install Xcode's command line tools (`xcode-select --install`), [cmake](https://cmake.org/download/) and [Blood](https://github.com/anomalyco/blood) 0.0.26.
+2. Download this repository (green **Code** button > **Download ZIP**), unzip it, open Terminal in that folder and run `sh tools/package_mac.sh`.
+3. Open `dist/BandoneonStudio-macOS-arm64.dmg` and drag **Bandoneon Studio** onto **Applications**. The first time, macOS will say it cannot check the app, because it is not signed with an Apple developer certificate: go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+
+Intel Macs are not supported. The first time you turn on the microphone, macOS asks for permission. Dropping a score on the window works only on Windows for now; use **Abrir partitura…** instead.
+
+### Languages
+
+The interface comes in Spanish, English, French, German, Chinese and Japanese: the button next to the tuning switches language, and the app remembers your choice. The English, French and German texts follow each language's own music terms (for example *auf Zug* and *auf Druck* for the bellows in German); the Chinese and Japanese translations have not yet been reviewed by a native speaker. Note names on the buttons stay in Do Re Mi or C D E, whichever you choose.
 
 ## What it does
 
@@ -77,7 +93,7 @@ For the engraved score, also run `powershell -ExecutionPolicy Bypass -File tools
 
 ### On macOS
 
-`audio_mac.c` is the macOS side of the native code (sound and microphone through AudioQueue, the system's Open dialog); the synth, the recorded sound and the engraver are shared with Windows in `bando_core.h`. On a Mac with Apple Silicon and macOS 15 or later, with Xcode's command line tools, git, cmake and Blood 0.0.26, run `sh tools/package_mac.sh`: it builds Verovio and lunasvg, the program, `Bandoneon Studio.app` and `dist/BandoneonStudio-macOS-arm64.dmg`. The workflow `.github/workflows/macos.yml` does the same on a GitHub Mac and attaches the disk image to each release. The app is not signed with an Apple developer certificate, so the first time macOS will refuse to open it: go to **System Settings > Privacy & Security** and click **Open Anyway**. Dropping a score on the window works only on Windows for now.
+`audio_mac.c` is the macOS side of the native code (sound and microphone through AudioQueue, the system's Open dialog); the synth, the recorded sound and the engraver are shared with Windows in `bando_core.h`. On a Mac with Apple Silicon and macOS 15 or later, with Xcode's command line tools, git, cmake and Blood 0.0.26, run `sh tools/package_mac.sh`: it builds Verovio and lunasvg, the program, `Bandoneon Studio.app` and `dist/BandoneonStudio-macOS-arm64.dmg`. The workflow `.github/workflows/macos.yml` can do the same on a GitHub Mac and attach the disk image to a release. The app is not signed with an Apple developer certificate, so the first time macOS will refuse to open it: go to **System Settings > Privacy & Security** and click **Open Anyway**. Dropping a score on the window works only on Windows for now.
 
 ## Code map
 
