@@ -12,6 +12,11 @@ $app = Join-Path $dist 'BandoneonStudio'
 if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item (Join-Path $root 'bandoneon-studio.exe') $app
+# The licenses and notices travel with the program.
+foreach ($f in 'LICENSE', 'LEGAL.md', 'PRIVACY.md', 'THIRD-PARTY-NOTICES.md') { Copy-Item (Join-Path $root $f) $app }
+Copy-Item (Join-Path $root 'licenses') $app -Recurse
+New-Item -ItemType Directory -Force (Join-Path $app 'ejemplos') | Out-Null
+Copy-Item (Join-Path $root 'ejemplos\*.musicxml') (Join-Path $app 'ejemplos')
 
 # The exe links the Visual C++ runtime; ship it app-local so PCs without the
 # VC++ redistributable can run it (the file comes from Visual Studio's Redist folder).

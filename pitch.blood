@@ -130,23 +130,85 @@ pub fn reed_tone(midi: u64, n: u64) -> Vec<i16> {
 }
 
 /// The note the microphone hears, or NONE.
-pub fn heard_midi(samples: [i16]) -> u64 {
+pub fn heard_midi(samples: [i16], a4: f32) -> u64 {
     let hz = detect_hz100(samples, SAMPLE_RATE)
     if hz == 0 {
         return NONE
     }
-    tuning_of(hz).midi
+    // An instrument tuned to A = 442 heard against 440: scale it back before rounding.
+    tuning_of((hz.to_f32() * 440.0 / a4).to_u64()).midi
+}
+
+/// Energy of one frequency in the block (Goertzel), on a Hann window.
+priv fn goertzel(samples: [i16], hz: f32) -> f32 {
+    let n = samples.len()
+    let w = 6.2831853 * hz / SAMPLE_RATE.to_f32()
+    let k = 2.0 * std.f32.cos(w)
+    let s1: f32 = 0.0
+    let s2: f32 = 0.0
+    for i in 0..n {
+        let win = 0.5 - 0.5 * std.f32.cos(6.2831853 * i.to_f32() / n.to_f32())
+        let s0 = samples[i].to_f32() * win + k * s1 - s2
+        s2 = s1
+        s1 = s0
+    }
+    s1 * s1 + s2 * s2 - k * s1 * s2
+}
+
+priv fn hz_of(midi: f32, a4: f32) -> f32 {
+    a4 * std.f32.pow(2.0, (midi - 69.0) / 12.0)
+}
+
+/// For a chord: which of the notes asked for sound in the block. Low notes sit too close
+/// together for a 0.1 s block, so it looks at harmonics 3 to 6, where neighbouring semitones
+/// are far apart: a note counts when at least two of them stand well above the semitones
+/// around them.
+pub fn notes_present(samples: [i16], midis: [u64], a4: f32) -> Vec<bool> {
+    let out: Vec<bool> = []
+    let loud = rms(samples) > 0.01
+    for m in midis {
+        let votes: u64 = 0
+        if loud {
+            let f = hz_of(m.to_f32(), a4)
+            for h in 3..7u64 {
+                let fh = f * h.to_f32()
+                if fh < 5000.0 {
+                    let e = goertzel(samples, fh)
+                    let around = (goertzel(samples, fh * 0.94387) + goertzel(samples, fh * 1.05946)) * 0.5
+                    if e > 4.0 * around {
+                        votes += 1
+                    }
+                }
+            }
+        }
+        out.push(votes >= 2)
+    }
+    out
 }
 
 test "it hears bandoneon notes" {
     for midi in [48u64, 57, 60, 67, 72, 81] {
         let pcm = reed_tone(midi, TUNER_SAMPLES)
-        let got = heard_midi(pcm)
+        let got = heard_midi(pcm, 440.0)
         assert got == midi || got == midi + 12
     }
 }
 
 test "silence has no pitch" {
     let quiet: Vec<i16> = Vec.filled(TUNER_SAMPLES, 0i16)
-    assert heard_midi(quiet) == NONE
+    assert heard_midi(quiet, 440.0) == NONE
+}
+
+test "it hears the notes of a chord" {
+    let a = reed_tone(50, TUNER_SAMPLES)
+    let b = reed_tone(53, TUNER_SAMPLES)
+    let c = reed_tone(57, TUNER_SAMPLES)
+    let mix: Vec<i16> = []
+    for i in 0..TUNER_SAMPLES {
+        mix.push((a[i].to_i32() / 3 + b[i].to_i32() / 3 + c[i].to_i32() / 3).to_i16())
+    }
+    // D minor: D3 F3 A3 are there; C#3 and G3 are not.
+    let got = notes_present(mix, [50, 53, 57, 49, 55], 440.0)
+    assert got[0] && got[1] && got[2]
+    assert !got[3] && !got[4]
 }

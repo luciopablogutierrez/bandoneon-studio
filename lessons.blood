@@ -77,7 +77,7 @@ pub fn lessons() -> Vec<Lesson> {
     [
         Lesson {
             title: "1. Botones que no cambian"
-            goal: "Seis botones de la mano derecha suenan igual abriendo y cerrando."
+            goal: "Diez botones de la mano derecha suenan igual abriendo y cerrando; acá usamos los seis del registro central."
             tip: "Probá abrir y cerrar el fuelle con cada uno: la nota no cambia. Son tu lugar seguro."
             kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: BELLOWS_MIXED
             steps: notes("A3 A#3 B3 D#4 F4 F5 F4 D#4 B3 A#3 A3"), lens: [], bpm: 56.0
@@ -96,7 +96,7 @@ pub fn lessons() -> Vec<Lesson> {
         },
         Lesson {
             title: "4. Intervalos desde Do"
-            goal: "Del Do4 a cada nota de la escala, en blancas, cambiando el fuelle cada dos compases."
+            goal: "Del Do4 a cada nota de la escala, en notas largas, cambiando el fuelle cada dos compases."
             tip: "Apretá la válvula del aire con el pulgar, suave, y no la sueltes en toda la lección."
             kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: DIR_OPEN
             steps: notes("C4 D4 C4 E4 C4 F4 C4 G4 C4 A4 C4 B4 C4 C5")
@@ -122,7 +122,7 @@ pub fn lessons() -> Vec<Lesson> {
         },
         Lesson {
             title: "7. Cumpleaños feliz"
-            goal: "Un vals en tres tiempos, abriendo."
+            goal: "Una canción en tres tiempos (3/4), abriendo."
             tip: "Las dos corcheas del principio entran antes del primer tiempo: contá un, dos, y entrá."
             kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: DIR_OPEN, beats: 3
             steps: notes("- G4 G4 A4 G4 C5 B4 G4 G4 A4 G4 D5 C5 G4 G4 G5 E5 C5 C5 B4 A4 F5 F5 E5 C5 D5 C5")
@@ -143,13 +143,13 @@ pub fn lessons() -> Vec<Lesson> {
         Lesson {
             title: "10. Primeros acordes: Re menor y La7"
             goal: "Bajo y acorde con la mano izquierda, en marcato de cuatro."
-            tip: "El bajo va en el 1 y en el 3; el acorde en cada tiempo, corto y parejo."
+            tip: "Tocá el bajo y después el resto del acorde, cortos y parejos, como propone Satorre."
             kind: LESSON_CHORDS, hand: HAND_LEFT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 66.0, prog: 0
         },
         Lesson {
             title: "11. El círculo pequeño"
-            goal: "Rem, Sol7, Do y La7: los cuatro acordes con los que se recorre medio tango."
-            tip: "Primero solo la armonía; cuando salga sola, cantá una melodía encima."
+            goal: "Rem, Sol7, Do y La7: el círculo pequeño de El bandoneón intuitivo."
+            tip: "Mientras tocás solo la armonía, cantá o imaginá la melodía."
             kind: LESSON_CHORDS, hand: HAND_LEFT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 66.0, prog: 10
         },
         Lesson {
@@ -160,8 +160,8 @@ pub fn lessons() -> Vec<Lesson> {
         },
         Lesson {
             title: "13. Noche de paz"
-            goal: "Un vals lento en Do mayor, cambiando el fuelle en cada compás."
-            tip: "Respirá con el fuelle: cada compás es una ida o una vuelta, sin cortar el sonido."
+            goal: "Una canción lenta en tres tiempos, en Do mayor, cambiando el fuelle en cada compás."
+            tip: "Respirá con el fuelle: cada compás es una ida o una vuelta, con un cambio de fuelle que casi no se note."
             kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: DIR_OPEN, beats: 3
             steps: notes("G4 A4 G4 E4 G4 A4 G4 E4 D5 D5 B4 C5 C5 G4 A4 A4 C5 B4 A4 G4 A4 G4 E4 A4 A4 C5 B4 A4 G4 A4 G4 E4 D5 D5 F5 D5 B4 C5 E5 C5 G4 E4 G4 F4 D4 C4")
             lens: lens("3 1 2 6 3 1 2 6 4 2 6 4 2 6 4 2 3 1 2 3 1 2 6 4 2 3 1 2 3 1 2 6 4 2 3 1 2 6 6 3 1 2 3 1 2 12"), bpm: 76.0
@@ -169,7 +169,7 @@ pub fn lessons() -> Vec<Lesson> {
         },
         Lesson {
             title: "14. La menor armónica"
-            goal: "La escala que da el color del tango en modo menor."
+            goal: "La escala menor armónica: su salto de tono y medio es un color que el tango y la milonga usan mucho."
             tip: "El Sol# es la sensible: tira hacia el La. Entre Fa y Sol# hay un salto de tono y medio."
             kind: LESSON_SCALE, hand: HAND_RIGHT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 60.0, root: 9, scale: 2
         },
@@ -181,8 +181,8 @@ pub fn lessons() -> Vec<Lesson> {
         },
         Lesson {
             title: "16. Re menor armónica"
-            goal: "La tonalidad más tocada del tango, con su Sib y su Do#."
-            tip: "Vale la pena quedarse acá un tiempo: muchos tangos viven en Re menor."
+            goal: "Re menor armónica, con su Sib y su Do#."
+            tip: "Satorre propone Fa mayor y Re menor entre los primeros tonos para trabajar: vale la pena quedarse acá un tiempo."
             kind: LESSON_SCALE, hand: HAND_RIGHT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 60.0, root: 2, scale: 2
         },
         Lesson {
@@ -194,10 +194,89 @@ pub fn lessons() -> Vec<Lesson> {
         Lesson {
             title: "18. Escala cromática"
             goal: "Todos los botones de la derecha, de a medio tono."
-            tip: "Despacio y parejo: es el mejor ejercicio para conocer el mapa entero."
+            tip: "Despacio y parejo: recorre todos los botones de la mano."
             kind: LESSON_SCALE, hand: HAND_RIGHT, bellows: BELLOWS_MIXED, steps: [], lens: [], bpm: 72.0, root: 0, scale: 3
         },
+        Lesson {
+            title: "19. Técnica: cambiar el fuelle sin cortar"
+            goal: "Notas largas en botones que suenan igual abriendo y cerrando, dando vuelta el fuelle en cada compás."
+            tip: "Con el metrónomo prendido, el clic agudo marca el cambio. Al dar vuelta el fuelle siempre hay un corte mínimo: la idea es que no se note y que el sonido quede parejo."
+            kind: LESSON_MELODY, hand: HAND_RIGHT, bellows: DIR_OPEN
+            steps: notes("F4 F4 A3 A3 D#4 D#4 B3 B3 F5 F5 A#3 A#3 F4 F4")
+            lens: lens("8 8 8 8 8 8 8 8 8 8 8 8 8 8"), bpm: 66.0
+            bar_dirs: [DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE, DIR_OPEN, DIR_CLOSE]
+        },
+        Lesson {
+            title: "20. Técnica: marcato en cuatro"
+            goal: "El acompañamiento básico del tango: un acorde corto en cada uno de los cuatro tiempos, con la izquierda."
+            tip: "Cada acorde es un golpe corto de fuelle, apoyado en la pierna; el staccato sale de soltar rápido el botón. Primero tocalos parejos. Después probá acentuar el 1 y el 3, como hacía Julio De Caro."
+            kind: LESSON_MELODY, hand: HAND_LEFT, bellows: BELLOWS_MIXED
+            steps: marcato(["D3 F3 A3", "D3 F3 A3", "A2 C#3 G3", "A2 C#3 G3", "D3 F3 A3", "G2 D3 A#3", "A2 C#3 G3", "D3 F3 A3"])
+            lens: lens("1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"), bpm: 72.0
+        },
+        Lesson {
+            title: "21. Técnica: el arrastre"
+            goal: "El arrastre: sobre un marcato en cuatro en Re menor, el acorde del 1 empieza un poco antes (acá, una corchea) y crece hasta caer con fuerza en el tiempo."
+            tip: "Apretá el botón antes de mover el fuelle, empezá suave y acelerá la apertura hasta frenar justo en el tiempo, como si arrastraras el sonido y lo soltaras de golpe."
+            kind: LESSON_MELODY, hand: HAND_LEFT, bellows: BELLOWS_MIXED
+            steps: arrastre_steps(), lens: arrastre_lens(), bpm: 60.0
+        },
     ]
+}
+
+/// The arrastre over a marcato in four, in D minor: the chord that lands on each beat 1 starts
+/// an eighth early and runs into the beat. Sources (Salgán, Lavocah, Caccia) do not fix how
+/// early; an eighth is this exercise's choice.
+priv fn arrastre_steps() -> Vec<u64> {
+    let dm = chord_of(notes("D3 F3 A3"))
+    let out: Vec<u64> = [0, dm]
+    for bar in 0..3u64 {
+        out.push(0)
+        out.push(dm)
+        out.push(0)
+        out.push(dm)
+        out.push(0)
+        out.push(dm)
+        if bar < 2 {
+            out.push(dm)
+        } else {
+            out.push(0)
+        }
+    }
+    out
+}
+
+priv fn arrastre_lens() -> Vec<u64> {
+    let out: Vec<u64> = [7, 2]
+    for bar in 0..3u64 {
+        for k in [1u64, 1, 1, 1, 1, 1] {
+            out.push(k)
+        }
+        out.push(if bar < 2 { 2 } else { 1 })
+    }
+    out
+}
+
+priv fn has_chords(steps: [u64]) -> bool {
+    for x in steps {
+        if x > 255 {
+            return true
+        }
+    }
+    false
+}
+
+/// Four short chords a bar (an eighth and an eighth of silence each), one chord per bar.
+priv fn marcato(chords: [str]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for ch in chords {
+        let packed = chord_of(notes(ch))
+        for k in 0..4u64 {
+            out.push(packed)
+            out.push(0)
+        }
+    }
+    out
 }
 
 /// The finger the charts give for `hand`'s button `i` in C major, going `dir`; 0 when none.
@@ -215,7 +294,7 @@ pub fn key_number(hand: u64, i: u64) -> str {
 
 test "every lesson can be played on the keyboard" {
     let ls = lessons()
-    assert ls.len() == 18
+    assert ls.len() == 21
     for l in ls {
         if l.kind == LESSON_MELODY {
             assert l.lens.len() == 0 || l.lens.len() == l.steps.len()
@@ -224,6 +303,11 @@ test "every lesson can be played on the keyboard" {
                 assert l.bar_dirs.len() == tl.bars.len()
                 for b in 0..tl.bars.len() {
                     assert missing_in(tl, b, l.bar_dirs[b]) == 0
+                }
+            } else if has_chords(l.steps) {
+                // Chords: each bar has a bellows direction with all its notes.
+                for b in 0..tl.bars.len() {
+                    assert missing_in(tl, b, DIR_OPEN) == 0 || missing_in(tl, b, DIR_CLOSE) == 0
                 }
             } else {
                 let dirs = note_dirs(l.steps, l.hand, l.bellows)

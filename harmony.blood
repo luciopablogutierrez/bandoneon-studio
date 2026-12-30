@@ -18,7 +18,9 @@ priv const HARM_Q: [str; 7] = ["mmaj7", "ø7", "+maj7", "m7", "7", "maj7", "°7"
 pub const MAJOR_DEGREES: [str; 7] = ["I", "II", "III", "IV", "V", "VI", "VII"]
 pub const MINOR_DEGREES: [str; 7] = ["I", "II", "bIII", "IV", "V", "bVI", "bVII"]
 /// Function of each degree: 0 tonic (rest), 1 subdominant (preparation), 2 dominant (tension).
-pub const FUNCTIONS: [u64; 7] = [0, 1, 0, 1, 2, 0, 2]
+// Tonic I and VI, subdominant II and IV, dominant V and VII, as Armonía, escalas, estudio
+// (p. 3) lists them; it gives no function for III, marked 3 (none).
+pub const FUNCTIONS: [u64; 7] = [0, 1, 3, 1, 2, 0, 2]
 pub const FUNCTION_NAMES: [str; 3] = ["Tónica: reposo", "Subdominante: preparación", "Dominante: tensión"]
 
 /// Keys written with flats (F, Bb, Eb, Ab, Db, and their minors).
@@ -73,14 +75,14 @@ priv fn s(major_root: u64, interval: u64, q: str) -> str {
 pub fn cadences(r: u64) -> Vec<Cadence> {
     let m = r + 9
     [
-        Cadence { name: "II-V-I mayor", detail: "La cadencia que cierra casi todas las frases.", bars: [s(r, 2, "m7"), s(r, 7, "7"), s(r, 0, "maj7"), s(r, 0, "maj7")] },
+        Cadence { name: "II-V-I mayor", detail: "Dos de estos ciclos arman el círculo de quintas de El bandoneón intuitivo.", bars: [s(r, 2, "m7"), s(r, 7, "7"), s(r, 0, "maj7"), s(r, 0, "maj7")] },
         Cadence { name: "II-V-I menor", detail: "La base del lenguaje del tango en modo menor.", bars: [s(m, 2, "ø7"), s(m, 7, "7"), s(m, 0, "m"), s(m, 0, "m")] },
         Cadence { name: "Círculo pequeño", detail: "II, V, I y el VI7 que vuelve a empezar: el primer recorrido de El bandoneón intuitivo.", bars: [s(r, 2, "m"), s(r, 7, "7"), s(r, 0, ""), s(r, 9, "7")] },
         Cadence { name: "Andaluza", detail: "I, bVII, bVI, V en menor: milonga y tango dramático.", bars: [s(m, 0, "m"), s(m, 10, ""), s(m, 8, ""), s(m, 7, "7")] },
         Cadence { name: "Circular I-VI-II-V", detail: "Tango lírico y milonga urbana.", bars: [s(r, 0, "maj7"), s(r, 9, "m7"), s(r, 2, "m7"), s(r, 7, "7")] },
         Cadence { name: "Cromática IV-#IV°-V-I", detail: "El bajo sube por semitonos: un recurso clásico tanguero.", bars: [s(r, 5, ""), s(r, 6, "°7"), s(r, 7, "7"), s(r, 0, "")] },
-        Cadence { name: "bVII-I", detail: "El acorde de un tono abajo que vuelve a la tónica: candombe y folklore.", bars: [s(r, 10, ""), s(r, 0, ""), s(r, 10, ""), s(r, 0, "")] },
-        Cadence { name: "Dominantes encadenadas", detail: "Cada acorde es la dominante del siguiente: III7, VI7, II7, V7 hasta llegar a I.", bars: [s(r, 4, "7"), s(r, 9, "7"), s(r, 2, "7"), s(r, 7, "7"), s(r, 0, "maj7")] },
+        Cadence { name: "bVII-I", detail: "El acorde de un tono abajo que vuelve a la tónica: candombe y el tango más folklórico.", bars: [s(r, 10, ""), s(r, 0, ""), s(r, 10, ""), s(r, 0, "")] },
+        Cadence { name: "Dominantes encadenadas", detail: "Cada acorde es la dominante del siguiente: un recurso de los arreglos más elaborados.", bars: [s(r, 4, "7"), s(r, 9, "7"), s(r, 2, "7"), s(r, 7, "7"), s(r, 0, "maj7")] },
     ]
 }
 
@@ -91,7 +93,7 @@ pub const STUDY_ORDER: [str; 5] = [
     "2. Sol mayor y Mi menor, Fa mayor y Re menor: transportá todo de oído, sin partitura.",
     "3. Re mayor y La mayor; después Sol menor y Do menor.",
     "4. Cada tema nuevo, en los tres primeros tonos.",
-    "5. Recién después, los doce tonos del círculo de quintas.",
+    "5. Recién después, y según lo que busques, 7, 9 o los 12 tonos.",
 ]
 
 /// Spells a chord symbol in the naming chosen: "Dm7" or "Rem7".
@@ -111,16 +113,16 @@ pub const TIPS: [str; 14] = [
     "Empezá por el registro central de la mano derecha y andá ampliando de a poco.",
     "Uno o dos tonos alcanzan al principio. Los doce vienen después.",
     "Cambiá de ejercicio apenas te sientas cómodo: aprender queda en el borde de lo que controlás.",
-    "Usá la nota equivocada como referencia: ya sabés dónde no está.",
+    "Usá la nota equivocada como punto de partida para encontrar la correcta.",
     "Practicá todo abriendo y cerrando. Cerrar es imprescindible para no cortar las frases.",
     "Terminá la frase con el fuelle: soltá el botón recién cuando ya no suena.",
     "Para memorizar, abrí y cerrá siempre en los mismos lugares y repetí la misma digitación.",
     "Trabajá cada tema en tres pasos: solo la melodía, solo la armonía, y después las dos juntas.",
     "Con la melodía ligada, acordes largos; con la melodía rítmica, acordes cortos y secos.",
-    "Cambiá el patrón de marcación cada cuatro compases para que el acompañamiento respire.",
+    "Como ejercicio, cambiá el patrón de marcación cada cuatro compases mientras imaginás la melodía.",
     "Respetá la digitación escrita aunque otra te parezca más cómoda: después la vas a agradecer.",
-    "La velocidad llega sola. Nadie aprende a correr antes de caminar.",
-    "Apretá la válvula del aire con el pulgar, suave y sin soltarla, mientras abrís y cerrás.",
+    "Si hacés bien los primeros pasos, la velocidad llega sola: nadie aprende a correr antes de caminar.",
+    "En los ejercicios de Madrigal que lo piden, apretá la válvula con el pulgar, suave y sin soltarla.",
 ]
 
 test "seventh chords by degree" {

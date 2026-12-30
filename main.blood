@@ -29,6 +29,9 @@ extern service Bando {
     fn mic_stop() -> i32 = "bando_mic_stop"
     fn mic_read(mut out: [i16]) -> i32 = "bando_mic_read"
     fn mic_level() -> i32 = "bando_mic_level"
+    fn today() -> i32 = "bando_today"
+    fn tuning(hz10: i32) -> i32 = "bando_tuning"
+    fn take_drop(mut out: [u8]) -> i32 = "bando_take_drop"
 }
 
 @derive(Copy, Eq)
@@ -80,6 +83,10 @@ pub enum Msg {
     HCad(u64)
     Accomp(u64)
     NextTip
+    DrillBar(u64)
+    Tuning
+    Dropped
+    OpenRecent(u64)
 }
 
 pub struct State {
@@ -102,6 +109,10 @@ pub struct State {
     bar_names: Vec<str> = []
     title: str = ""
     fingers: bool = false
+    // Spell black keys as flats on the staff; a number that changes with every load, so the
+    // drawn bars are never taken from another piece.
+    flats: bool = false
+    tl_gen: u64 = 0
     // Exercise hand (for the keyboard dimming and the quiz); NONE: both.
     focus: u64 = NONE
     // Playback: running, timer generation, the clock at position 0, position in seconds at
@@ -128,6 +139,15 @@ pub struct State {
     mic_gen: u64 = 0
     mic_note: u64 = NONE
     mic_same: u64 = 0
+    // What the microphone noticed about the bellows, shown under the wait-mode line.
+    mic_hint: str = ""
+    // Practice time not yet written to the log, the clock at the last tick (0: not counting),
+    // mistakes in each bar of what is loaded, and today (days since 1970).
+    prac_us: i64 = 0
+    prac_mark: i64 = 0
+    bar_errs: Vec<u64> = []
+    today: u64 = 0
+    recent: Vec<str> = []
     // Quiz: the button asked (NONE: none), its bellows, the note for "where is", the result
     // (0 none yet, 1 right, 2 wrong), right answers, questions, streak.
     quiz_key: u64 = NONE
@@ -316,6 +336,34 @@ fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
     out
 }
 
+/// A small bandoneon, like the app's logo: two ink end boxes with their buttons (blue for
+/// opening, coral for closing) and the bellows folds in between.
+fn paint_bando_icon(mut cv: ui.canvas.Ctx, w: f32, h: f32) {
+    let bw = w * 0.2
+    cv.line(ui.canvas.Pt.new(bw * 0.5 + 1.0, h * 0.5 - h * 0.12), ui.canvas.Pt.new(bw * 0.5 + 1.0, h * 0.5 + h * 0.12), ui.canvas.StrokeStyle { width: bw, ink: ink() })
+    cv.line(ui.canvas.Pt.new(w - bw * 0.5 - 1.0, h * 0.5 - h * 0.12), ui.canvas.Pt.new(w - bw * 0.5 - 1.0, h * 0.5 + h * 0.12), ui.canvas.StrokeStyle { width: bw, ink: ink() })
+    let pen = ui.canvas.StrokeStyle { width: 1.6, ink: ink() }
+    let x0 = bw + 1.0
+    let x1 = w - bw - 1.0
+    let top = h * 0.2
+    let bot = h * 0.8
+    for i in 0..4u64 {
+        let xa = x0 + (x1 - x0) * i.to_f32() / 4.0
+        let xb = x0 + (x1 - x0) * (i.to_f32() + 0.5) / 4.0
+        let xc = x0 + (x1 - x0) * (i.to_f32() + 1.0) / 4.0
+        cv.line(ui.canvas.Pt.new(xa, top), ui.canvas.Pt.new(xb, top - 2.0), pen)
+        cv.line(ui.canvas.Pt.new(xb, top - 2.0), ui.canvas.Pt.new(xc, top), pen)
+        cv.line(ui.canvas.Pt.new(xa, bot), ui.canvas.Pt.new(xb, bot + 2.0), pen)
+        cv.line(ui.canvas.Pt.new(xb, bot + 2.0), ui.canvas.Pt.new(xc, bot), pen)
+        cv.line(ui.canvas.Pt.new(xb, top - 2.0), ui.canvas.Pt.new(xb, bot + 2.0), pen)
+    }
+    for k in 0..2u64 {
+        let y = h * (0.38 + 0.24 * k.to_f32())
+        cv.arc(ui.canvas.Pt.new(bw * 0.5 + 1.0, y), 0.8, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 2.4, ink: c(80u8, 160u8, 240u8) })
+        cv.arc(ui.canvas.Pt.new(w - bw * 0.5 - 1.0, y), 0.8, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 2.4, ink: c(240u8, 110u8, 104u8) })
+    }
+}
+
 fn paint_grille(mut c: ui.canvas.Ctx, w: f32, h: f32) {
     // The fretwork behind the buttons: a few soft arcs, like the instrument's grille.
     let ink = ui.Color.srgb(120u8, 100u8, 70u8, 0.10)
@@ -440,6 +488,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 v.button_styled("tab${i}", tabs[i].clone(), if s.p.tab == i { tab_on } else { tab_off }, Msg.Tab(i))
             }
             v.space()
+            v.key(.F { n: 12 }, ui.Mods {}, Msg.Dropped)
+            v.button_styled("tune", if s.p.a4 == 1 { "La 442" } else { "La 440" }, btn_quiet, Msg.Tuning)
             v.button_styled("naming", if s.p.naming == NAMING_SOLFEGE { "Do Re Mi" } else { "C D E" }, btn_quiet, Msg.Naming)
             v.button_styled("vd", "−", btn_quiet, Msg.VolDown)
             v.text("vol", "Volumen ${s.p.volume}", small)
@@ -460,8 +510,11 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                     v.row("sign", ui.Box { gap: 6.0, align: .Center }) { mut v =>
                         v.text("a", "Hecho con", strong)
                         v.text("h", "♥", heart)
-                        v.text("b", "y un bandoneón por Lucio Gutierrez @luciopabloguti y Diego Douineau @diego.doui", strong)
+                        v.text("b", "y un bandoneón", strong)
+                        v.canvas_static("signicon", ui.Size { w: 34.0, h: 22.0 }) { mut c => paint_bando_icon(mut c, 34.0, 22.0) }
+                        v.text("c", "por Lucio Gutierrez @luciopabloguti y Diego Douineau @diego.doui", strong)
                     }
+                    v.text("legal", "Software educativo y gratuito, sin garantía de ningún tipo (licencia MIT). No junta datos ni se conecta a internet: el micrófono se analiza en memoria y no se graba. Créditos, licencias y aviso legal en LEGAL.md, PRIVACY.md y THIRD-PARTY-NOTICES.md.", small)
                     v.text("data", "Mapa del teclado: Rheinische Tonlage de 142 voces, cotejado con las láminas de Dave Ludlow, Ignacio Irigaray y Mauro Segura Herrera.", small)
                     v.text("lic", "Software libre con licencia MIT, escrito en Blood.", small)
                     v.text("repo", "github.com/luciopablogutierrez/bandoneon-studio", small)
@@ -540,7 +593,17 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                                     v.text("b", s.file.clone(), small)
                                 }
                             } else {
-                                v.text("t", "Abrí un archivo MusicXML (.musicxml, .xml o .mxl) exportado de MuseScore, Finale o Sibelius.", body)
+                                v.text("t", "Abrí un archivo MusicXML (.musicxml, .xml o .mxl) exportado de MuseScore, Finale o Sibelius, o arrastralo a esta ventana.", body)
+                            }
+                        }
+                        if s.recent.len() > 0 {
+                            v.row("recent", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                                row_label(mut v, "Abiertas hace poco", small)
+                                for i in 0..s.recent.len() {
+                                    let path = s.recent[i].clone()
+                                    let name = std.path.file_name(path) ?? path
+                                    v.button_styled("r${i}", name, if path == s.file { btn_on } else { btn_quiet }, Msg.OpenRecent(i))
+                                }
                             }
                         }
                         if !s.error.is_empty() {
@@ -564,6 +627,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         exercises_panel(mut v, s, look, btn_quiet, btn_on, body, small, strong, good, bad, h2)
                     }
                     if s.tl.bars.len() > 0 && !(s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ) {
+                        staff_view(mut v, s, small)
                         transport(mut v, s, look, btn_primary, btn_quiet, btn_on, small, strong, good)
                     }
                 }
@@ -583,6 +647,7 @@ fn exercises_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.S
         v.button_styled("tip", "Otro consejo", btn_quiet, Msg.NextTip)
     }
     v.text("tiptext", "Consejo: ${TIPS[s.p.tip % TIPS.len()]}", small)
+    progress_row(mut v, s, small, strong)
     if s.p.ex_kind == EX_LESSONS {
         let ls = lessons()
         let done: u64 = 0
@@ -658,6 +723,42 @@ fn exercises_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.S
     }
 }
 
+/// Streak, minutes and lessons done, with the last seven days as small bars.
+fn progress_row(mut v: ui.View<Msg>, s: State, small: ui.StyleId, strong: ui.StyleId) {
+    let today = s.today
+    let q = log_practice(s.p, today, 0)
+    let streak = shown_streak(s.p, today)
+    let bar_on = v.style(ui.Style { bg: .Some(mint()), radius: 3.0 })
+    let bar_off = v.style(ui.Style { bg: .Some(paper3()), radius: 3.0 })
+    v.row("prog", ui.Box { gap: 18.0, align: .End }) { mut v =>
+        v.col("st", ui.Box { gap: 2.0 }) { mut v =>
+            v.text("a", if streak == 1 { "1 día seguido" } else { "${streak} días seguidos" }, strong)
+            v.text("b", "racha", small)
+        }
+        v.col("td", ui.Box { gap: 2.0 }) { mut v =>
+            v.text("a", "${day_minutes(q.week, 0)} min", strong)
+            v.text("b", "hoy", small)
+        }
+        v.col("wk", ui.Box { gap: 2.0 }) { mut v =>
+            v.text("a", "${week_total(s.p, today)} min", strong)
+            v.text("b", "esta semana", small)
+        }
+        let most: u64 = 10
+        for i in 0..7u64 {
+            most = std.num.max(most, day_minutes(q.week, i))
+        }
+        v.row("days", ui.Box { gap: 4.0, align: .End }) { mut v =>
+            for k in 0..7u64 {
+                let i = 6 - k
+                let m = day_minutes(q.week, i)
+                let h = 4.0 + 30.0 * m.to_f32() / most.to_f32()
+                v.col("d${k}", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: h }, style: if m > 0 { bar_on } else { bar_off } }) { mut v => }
+            }
+        }
+        v.text("dl", "últimos 7 días", small)
+    }
+}
+
 fn harmony_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.StyleId, btn_on: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, h2: ui.StyleId) {
     let r = CIRCLE[s.p.key % 12]
     let flats = flat_key(r)
@@ -693,15 +794,19 @@ fn harmony_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.Sty
     v.row("deg", ui.Box { gap: 6.0, align: .Center }) { mut v =>
         for d in 0..7u64 {
             let roman = if s.p.hmode == 0 { MAJOR_DEGREES[d].clone() } else { MINOR_DEGREES[d].clone() }
-            let fnc = if s.p.hmode == 0 { FUNCTIONS[d] } else { FUNCTIONS[(d + 5) % 7] }
-            let st = v.style(ui.Style { bg: .Some(if fnc == 0 { c(214u8, 240u8, 222u8) } else if fnc == 1 { c(252u8, 240u8, 196u8) } else { c(250u8, 214u8, 212u8) }), hover_bg: .Some(paper3()), color: .Some(ink()), radius: 12.0, pad: ui.Insets.xy(12.0, 8.0), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), border_w: 1.0, border: .Some(edge()), animate: true })
+            // Functions by degree as the source lists them, for major and harmonic minor; the
+            // source gives none for natural minor, so it shows no colours.
+            let fnc = if s.p.hmode == 1 { 3 } else { FUNCTIONS[d] }
+            let st = v.style(ui.Style { bg: .Some(if fnc == 0 { c(214u8, 240u8, 222u8) } else if fnc == 1 { c(252u8, 240u8, 196u8) } else if fnc == 2 { c(250u8, 214u8, 212u8) } else { paper2() }), hover_bg: .Some(paper3()), color: .Some(ink()), radius: 12.0, pad: ui.Insets.xy(12.0, 8.0), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), border_w: 1.0, border: .Some(edge()), animate: true })
             v.button_styled("d${d}", "${roman}  ${chord_label(s.p.naming, degree_chord(r, s.p.hmode, d))}", st, Msg.HDegree(d))
         }
     }
     v.row("fn", ui.Box { gap: 14.0, align: .Center }) { mut v =>
         for f in 0..3u64 {
             let chip = v.style(ui.Style { bg: .Some(if f == 0 { c(214u8, 240u8, 222u8) } else if f == 1 { c(252u8, 240u8, 196u8) } else { c(250u8, 214u8, 212u8) }), color: .Some(ink()), radius: 8.0, pad: ui.Insets.xy(8.0, 3.0), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
-            v.text("f${f}", FUNCTION_NAMES[f].clone(), chip)
+            v.col("f${f}", ui.Box { w: .Hug, style: chip }) { mut v =>
+                v.text("t", FUNCTION_NAMES[f].clone(), small)
+            }
         }
     }
     v.text("cd", "Cadencias típicas", h2)
@@ -761,6 +866,50 @@ fn quiz_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.StyleI
     }
 }
 
+/// The music as a grand staff, one line of bars at a time, with a cursor at the playing spot.
+fn staff_view(mut v: ui.View<Msg>, s: State, small: ui.StyleId) {
+    let tl = s.tl.clone()
+    let cur = bar_at(tl, s.pos)
+    let first = page_start(tl, cur)
+    let per = bars_per_page(tl)
+    let last = std.num.min(first + per, tl.bars.len())
+    let bw = bar_w(tl)
+    let num_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), color: .Some(muted()) })
+    let cursor_st = v.style(ui.Style { bg: .Some(pear()), radius: 2.0, opacity: 0.85 })
+    let lines = ui.Color.srgb(150u8, 140u8, 120u8, 0.75)
+    v.stack("staff", ui.Box { w: .Fixed { pt: SYSTEM_W }, h: .Fixed { pt: STAFF_TOTAL_H } }) { mut v =>
+        v.row("sys", ui.Box { gap: 0.0, align: .Start }) { mut v =>
+            v.canvas_static("clefs", ui.Size { w: CLEF_W, h: STAFF_TOTAL_H }) { mut c => paint_clefs(mut c, ink(), lines) }
+            for b in first..last {
+                let fl = s.flats
+                let tl2 = tl.clone()
+                v.col("m${b}", ui.Box { w: .Fixed { pt: bw }, h: .Fixed { pt: STAFF_TOTAL_H } }) { mut v =>
+                    v.on_click(Msg.Seek(b))
+                    v.canvas_static("bar${s.tl_gen}_${b}_${fl}", ui.Size { w: bw, h: STAFF_TOTAL_H }) { mut c => paint_bar(mut c, tl2, b, fl, ink(), lines) }
+                }
+            }
+        }
+        // Bar numbers above the staff, then the cursor.
+        if per <= 4 {
+            for b in first..last {
+                let x = CLEF_W + (b - first).to_f32() * bw + 4.0
+                v.col("n${b}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x, top: 8.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                    v.text("t", "${tl.bars[b].measure + 1}", num_st)
+                }
+            }
+        }
+        if s.pos > 0.0 || s.playing {
+            let x = CLEF_W + (cur - first).to_f32() * bw + x_in_bar(tl, cur, s.pos)
+            v.col("cur", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x - 1.5, top: 26.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                v.col("bar", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fixed { pt: STAFF_TOTAL_H - 20.0 }, style: cursor_st }) { mut v => }
+            }
+        }
+    }
+    if last < tl.bars.len() || first > 0 {
+        v.text("pg", "Compases ${tl.bars[first].measure + 1} a ${tl.bars[last - 1].measure + 1} de la partitura. Tocá un compás para ir ahí.", small)
+    }
+}
+
 fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.StyleId, btn_quiet: ui.StyleId, btn_on: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, good: ui.StyleId) {
     let cell = ui.Style { radius: 8.0, pad: ui.Insets.xy(6.0, 4.0), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), animate: true }
     let cur_bar = bar_at(s.tl, s.pos)
@@ -787,7 +936,10 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
         }
     }
     if s.wait {
-        v.text("wt", if s.waiting { "Te espero: tocá los botones amarillos." } else if s.mic_failed { "No encontré un micrófono: tocá los botones en pantalla." } else { "La música se detiene en cada nota hasta que tocás el botón (en pantalla o, con el micrófono, en tu bandoneón)." }, if s.waiting { strong } else { small })
+        v.text("wt", if s.waiting { "Te espero: tocá los botones amarillos (con el micrófono también vale un acorde entero)." } else if s.mic_failed { "No encontré un micrófono: tocá los botones en pantalla." } else { "La música se detiene en cada nota hasta que tocás el botón (en pantalla o, con el micrófono, en tu bandoneón)." }, if s.waiting { strong } else { small })
+    }
+    if s.wait && s.mic_on && !s.mic_hint.is_empty() {
+        v.text("mh", s.mic_hint.clone(), strong)
     }
     if s.finished {
         v.text("fin", "¡Terminaste! Volvé a empezar o subí la velocidad.", good)
@@ -807,6 +959,22 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
                     v.button_styled("d", dir_mark(d), dir_st, Msg.FlipBar(b))
                 }
             }
+        }
+    }
+    let worst = worst_bar(s.bar_errs)
+    if worst != NONE {
+        let parts: Vec<str> = []
+        let errs = s.bar_errs.clone()
+        for round in 0..3u64 {
+            let w = worst_bar(errs)
+            if w != NONE {
+                parts.push("${s.tl.bars[w].measure + 1} (${errs[w]})")
+                errs[w] = 0
+            }
+        }
+        v.row("hard", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+            v.text("t", "Compases con más errores: ${std.text.join(parts, ", ")}.", strong)
+            v.button_styled("dr", "Practicar el compás ${s.tl.bars[worst].measure + 1} despacio", btn_quiet, Msg.DrillBar(worst))
         }
     }
     v.text("legend", "Cada casilla es un compás. ⊓ abriendo, ⊔ cerrando: tocá la marca para cambiar el fuelle de ese compás.", small)
@@ -889,9 +1057,38 @@ fn start(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Bando } {
 }
 
 fn pause(mut s: State) needs { Bando } {
+    count_practice(mut s, true)
+    s.prac_mark = 0
     s.playing = false
     s.gen += 1
     let _ = Bando.stop()
+}
+
+/// Adds the time since the last tick to the practice log; writes it to the preferences every
+/// 15 seconds, or at once when `flush`.
+fn count_practice(mut s: State, flush: bool) needs { Bando } {
+    let now = Bando.clock_us()
+    if s.prac_mark > 0 && now > s.prac_mark {
+        s.prac_us += std.num.min(now - s.prac_mark, 1000000)
+    }
+    s.prac_mark = now
+    if s.prac_us >= 15000000 || (flush && s.prac_us >= 1000000) {
+        let d = Bando.today()
+        s.today = if d > 0 { d.to_u64() } else { s.today }
+        s.p = log_practice(s.p, s.today, (s.prac_us / 1000000).to_u64())
+        s.prac_us = s.prac_us % 1000000
+    }
+}
+
+fn a4_of(s: State) -> f32 {
+    if s.p.a4 == 1 { 442.0 } else { 440.0 }
+}
+
+fn mistake(mut s: State) {
+    let b = bar_at(s.tl, s.pos)
+    if b < s.bar_errs.len() {
+        s.bar_errs[b] += 1
+    }
 }
 
 fn rewind(mut s: State) needs { Bando } {
@@ -904,6 +1101,7 @@ fn rewind(mut s: State) needs { Bando } {
 
 /// The notes to wait for at `t`: those of the practised hands.
 fn begin_wait(mut s: State, t: f64) {
+    s.mic_hint = ""
     s.waiting = true
     s.wait_t = t
     s.targets = []
@@ -930,6 +1128,7 @@ fn dir_of_bar(s: State, b: u64) -> u64 {
 }
 
 fn tick(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Bando } {
+    count_practice(mut s, false)
     let now = Bando.clock_us()
     if s.waiting {
         s.pos = s.wait_t
@@ -976,7 +1175,9 @@ fn tick(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Bando } {
         let id = b * 64 + k
         if id != s.last_beat && s.pos >= bar.t0 {
             s.last_beat = id
-            let _ = Bando.click(if k == 0 { 1 } else { 0 })
+            // The first beat of a bar where the bellows turns gets its own higher click.
+            let turn = k == 0 && b > 0 && b < s.dirs.len() && s.dirs[b] != s.dirs[b - 1]
+            let _ = Bando.click(if turn { 2 } else if k == 0 { 1 } else { 0 })
         }
     }
     if s.next_ev >= n && s.pos >= total {
@@ -992,6 +1193,43 @@ fn tick(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Bando } {
 }
 
 /// A note reached the player from a button or the microphone while waiting.
+/// What the microphone heard while the player waits: a single note (heard twice in a row, so
+/// a transient never counts), the notes of a chord, and the right button with the bellows the
+/// wrong way round.
+fn hear(mut s: State, buf: [i16], m: u64) {
+    let got = false
+    if s.mic_same == 1 {
+        got = offer(mut s, m, true)
+    }
+    if s.waiting && s.targets.len() > 1 {
+        let wants: Vec<u64> = []
+        for tg in s.targets {
+            wants.push(tg % 1000)
+        }
+        let present = notes_present(buf, wants, a4_of(s))
+        for i in 0..wants.len() {
+            if present[i] && offer(mut s, wants[i], false) {
+                got = true
+            }
+        }
+    }
+    if got || !s.waiting || s.mic_same != 1 || m == NONE {
+        return
+    }
+    let d = cur_dir(s)
+    for t in 0..s.targets.len() {
+        if !s.hit[t] {
+            let hand = s.targets[t] / 1000
+            let k = find_key(hand, d, s.targets[t] % 1000)
+            if k != NONE && key_note(hand, k, 1 - d) % 12 == m % 12 && key_note(hand, k, d) % 12 != m % 12 {
+                mistake(mut s)
+                s.mic_hint = "Escuché ${note_name(s.p.naming, m)}: es el botón correcto, pero con el fuelle al revés. Este compás va ${dir_word(d).lower()} ${dir_mark(d)}."
+                return
+            }
+        }
+    }
+}
+
 fn offer(mut s: State, midi: u64, octave_free: bool) -> bool {
     let got = false
     for t in 0..s.targets.len() {
@@ -1019,6 +1257,9 @@ fn offer(mut s: State, midi: u64, octave_free: bool) -> bool {
 fn load(mut s: State, move tl: Timeline, move dirs: Vec<u64>, move names: Vec<str>, title: str) needs { Bando } {
     pause(mut s)
     s.tl = move tl
+    s.tl_gen += 1
+    s.flats = false
+    s.bar_errs = Vec.filled(s.tl.bars.len(), 0u64)
     s.dirs = move dirs
     s.bar_names = move names
     s.title = title.clone()
@@ -1060,6 +1301,7 @@ fn load_scale(mut s: State, root: u64, kind: u64, hand: u64, oct: u64, bellows: 
         names.push(note_name(s.p.naming, m))
     }
     load(mut s, move tl, move ds, move names, "Escala")
+    s.flats = flat_key(if kind == 1 || kind == 2 { (root + 3) % 12 } else { root })
     s.focus = hand
     s.fingers = fingers && root == 0 && kind == 0
 }
@@ -1108,6 +1350,7 @@ fn load_exercise(mut s: State) needs { Bando } {
     } else if s.p.ex_kind == EX_HARMONY {
         let r = CIRCLE[s.p.key % 12]
         load_chords(mut s, cadences(r)[0].bars, 72.0, "Cadencia")
+        s.flats = flat_key(r)
     } else {
         load(mut s, Timeline.empty(), [], [], "")
         s.focus = s.p.quiz_hand
@@ -1128,11 +1371,12 @@ fn load_part(mut s: State) needs { Bando } {
         names.push("${tl.bars[b].measure + 1}")
     }
     load(mut s, move tl, move ds, move names, s.score.title.clone())
+    s.flats = part.measures.len() > 0 && part.measures[0].fifths < 0
     s.focus = NONE
     s.fingers = false
 }
 
-fn open_file(mut s: State, path: str) needs { Bando, std.sys.Fs } {
+fn open_file(mut s: State, path: str) needs { Bando, std.sys.Fs, std.sys.Env } {
     let bytes = std.sys.Fs.read(path) ?? []
     if bytes.len() == 0 {
         s.error = "No pude leer ese archivo."
@@ -1149,6 +1393,17 @@ fn open_file(mut s: State, path: str) needs { Bando, std.sys.Fs } {
     s.score = sc
     s.file = path.clone()
     s.part = 0
+    // The five scores opened last, newest first.
+    let rec: Vec<str> = [path.clone()]
+    for r in s.recent {
+        if r != path && rec.len() < 5 {
+            rec.push(r.clone())
+        }
+    }
+    s.recent = move rec
+    if prefs_dir() is .Some(dir) {
+        let _ = save_recent_to(dir, s.recent)
+    }
     load_part(mut s)
 }
 
@@ -1260,6 +1515,9 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
                 s.flash_kind = if ok { 1 } else { 2 }
             } else if s.waiting {
                 s.flash_kind = if offer(mut s, m, false) { 1 } else { 2 }
+                if s.flash_kind == 2 {
+                    mistake(mut s)
+                }
             }
             s.flash_gen += 1
             cmds.after(std.time.Duration { ns: 350000000 }, Msg.Unflash(s.flash_gen))
@@ -1361,7 +1619,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
             if g == s.mic_gen && s.mic_on {
                 let buf: Vec<i16> = Vec.filled(TUNER_SAMPLES, 0i16)
                 if Bando.mic_read(mut buf) > 0 {
-                    let m = heard_midi(buf)
+                    let m = heard_midi(buf, a4_of(s))
                     // The same note twice in a row, so a transient never counts.
                     if m != NONE && m == s.mic_note {
                         s.mic_same += 1
@@ -1369,8 +1627,8 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
                         s.mic_same = 0
                     }
                     s.mic_note = m
-                    if s.mic_same == 1 && s.waiting {
-                        let _ = offer(mut s, m, true)
+                    if s.waiting {
+                        hear(mut s, buf, m)
                     }
                 }
                 cmds.after(MIC_POLL, Msg.MicPoll(s.mic_gen))
@@ -1467,6 +1725,48 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
             load_exercise(mut s)
         }
         .NextTip => s.p.tip = (s.p.tip + 1) % TIPS.len()
+        .OpenRecent(i) => {
+            if i < s.recent.len() {
+                let path = s.recent[i].clone()
+                pause(mut s)
+                open_file(mut s, path)
+            }
+        }
+        .Dropped => {
+            let buf: Vec<u8> = Vec.filled(4096, 0u8)
+            let n = Bando.take_drop(mut buf)
+            if n > 0 {
+                let path = std.text.from_utf8_slice(buf.view_of()[0..n.to_u64()]) ?? ""
+                if !path.is_empty() {
+                    pause(mut s)
+                    mic_off(mut s)
+                    s.p.tab = TAB_SCORE
+                    open_file(mut s, path)
+                }
+            }
+        }
+        .Tuning => {
+            s.p.a4 = 1 - s.p.a4
+            let _ = Bando.tuning(if s.p.a4 == 1 { 4420 } else { 4400 })
+        }
+        .DrillBar(b) => {
+            if b < s.tl.bars.len() {
+                pause(mut s)
+                s.loop_on = true
+                s.loop_a = b
+                s.loop_b = b
+                s.p.speed = std.num.max(std.num.min(s.p.speed, 100) - 20, 40)
+                s.wait = true
+                s.pos = s.tl.bars[b].t0
+                s.next_ev = event_at(s.tl, s.pos)
+                s.finished = false
+                s.waiting = false
+                if b < s.bar_errs.len() {
+                    s.bar_errs[b] = 0
+                }
+                start(mut s, mut cmds)
+            }
+        }
     }
     if s.p != before {
         s.prefs_failed = !store(s.p)
@@ -1486,10 +1786,17 @@ pub fn main() -> u8 {
             .Some(dir) => load_prefs_from(dir)
             .None => Prefs {}
         }
-        let first = State { p: p, seed: (std.time.wall_ns() % 2147483647).to_u64() + 7 }
+        let recent = match prefs_dir() {
+            .Some(dir) => load_recent_from(dir)
+            .None => []
+        }
+        let first = State { p: p, recent: move recent, seed: (std.time.wall_ns() % 2147483647).to_u64() + 7 }
         provide { ui.WindowHost } {
             provide { Bando } {
                 let _ = Bando.volume(first.p.volume.to_i32())
+                let _ = Bando.tuning(if first.p.a4 == 1 { 4420 } else { 4400 })
+                let d = Bando.today()
+                first.today = if d > 0 { d.to_u64() } else { 0 }
                 let args = std.os.args()
                 if args.len() > 0 && !args[0].starts_with("-") {
                     first.p.tab = TAB_SCORE

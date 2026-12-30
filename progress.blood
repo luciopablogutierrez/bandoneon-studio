@@ -1,0 +1,91 @@
+namespace bando
+
+// Practice log kept in the preferences: minutes for each of the last 7 days (9 bits a day in
+// one number, today in the lowest bits), the streak of days in a row, all minutes, and the
+// seconds not yet folded into a minute.
+
+priv const DAY_BITS: u64 = 9
+priv const DAY_MASK: u64 = 511
+
+pub fn day_minutes(week: u64, ago: u64) -> u64 {
+    if ago >= 7 { 0 } else { (week >> (ago * DAY_BITS)) & DAY_MASK }
+}
+
+priv fn roll(p: Prefs, today: u64) -> Prefs {
+    if p.last_day == 0 || today <= p.last_day {
+        return Prefs { last_day: if p.last_day == 0 { today } else { p.last_day }, ..p }
+    }
+    let d = today - p.last_day
+    let week = if d >= 7 { 0 } else { (p.week << (d * DAY_BITS)) & ((1 << (7 * DAY_BITS)) - 1) }
+    // A day without practice in between ends the streak.
+    let streak = if d >= 2 { 0 } else { p.streak }
+    Prefs { week: week, last_day: today, streak: streak, ..p }
+}
+
+/// Adds practice time to the log of `today` (days since 1970).
+pub fn log_practice(p: Prefs, today: u64, secs: u64) -> Prefs {
+    let q = roll(p, today)
+    let acc = q.sec_acc + secs
+    let week = q.week
+    let total = q.total_min
+    let streak = q.streak
+    while acc >= 60 {
+        acc -= 60
+        let m = day_minutes(week, 0)
+        if m == 0 {
+            // The first minute today: the streak goes on if yesterday had practice.
+            streak = if day_minutes(week, 1) > 0 { streak + 1 } else { 1 }
+        }
+        if m < DAY_MASK {
+            week += 1
+        }
+        total += 1
+    }
+    Prefs { sec_acc: acc, week: week, total_min: total, streak: streak, ..q }
+}
+
+/// The streak as it stands today: it is still alive if yesterday had practice.
+pub fn shown_streak(p: Prefs, today: u64) -> u64 {
+    let q = roll(p, today)
+    if day_minutes(q.week, 0) > 0 || day_minutes(q.week, 1) > 0 { q.streak } else { 0 }
+}
+
+pub fn week_total(p: Prefs, today: u64) -> u64 {
+    let q = roll(p, today)
+    let t: u64 = 0
+    for i in 0..7u64 {
+        t += day_minutes(q.week, i)
+    }
+    t
+}
+
+/// The bar with the most mistakes, or NONE.
+pub fn worst_bar(errs: [u64]) -> u64 {
+    let best = NONE
+    let most: u64 = 0
+    for b in 0..errs.len() {
+        if errs[b] > most {
+            most = errs[b]
+            best = b
+        }
+    }
+    best
+}
+
+test "practice log and streak" {
+    let p = Prefs {}
+    p = log_practice(p, 100, 90)
+    assert day_minutes(p.week, 0) == 1 && p.sec_acc == 30 && p.streak == 1
+    p = log_practice(p, 101, 60)
+    assert p.streak == 2 && day_minutes(p.week, 1) == 1 && day_minutes(p.week, 0) == 1
+    assert shown_streak(p, 102) == 2
+    assert shown_streak(p, 103) == 0
+    p = log_practice(p, 104, 120)
+    assert p.streak == 1 && week_total(p, 104) == 4
+    assert week_total(p, 120) == 0
+}
+
+test "the hardest bar" {
+    assert worst_bar([0, 2, 5, 1]) == 2
+    assert worst_bar([0, 0]) == NONE
+}

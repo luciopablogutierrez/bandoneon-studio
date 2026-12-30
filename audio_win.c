@@ -5,7 +5,7 @@
  *   - a microsecond clock;
  *   - the Open file dialog, for MusicXML scores;
  *   - the microphone (waveIn), so a practice exercise can listen to the instrument;
- *   - the window icon.
+ *   - the window icon, and scores dropped onto the window.
  * Output is mono 16-bit at 44.1 kHz through waveOut, mixed on its own thread. */
 #include <stddef.h>
 #include <stdint.h>
@@ -15,6 +15,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 #include <commdlg.h>
+#include <shellapi.h>
 
 #define RATE 44100
 #define CHUNK 441          /* 10 ms per device buffer */
@@ -34,6 +35,9 @@ typedef struct {
     float low;             /* one-pole low-pass state: low notes sound darker */
     float bright;
     int releasing;
+    double phase2;         /* a second low reed a few cents sharp: the slow beating of real reeds */
+    uint32_t rng;          /* noise for the air through the reed and the button's clack */
+    float n_lp, n_hp;      /* band-pass state for that noise */
 } Voice;
 
 static Voice voices[VOICES];
@@ -41,6 +45,7 @@ static float table_low[TABLE], table_high[TABLE];
 static int16_t click_buf[CLICK_MAX];
 static int click_n = 0, click_pos = 0;
 static float master = 0.8f;
+static double a4_hz = 440.0;   /* the tuning: 440 or 442 */
 
 static HWAVEOUT out_dev = NULL;
 static HANDLE out_event = NULL;
@@ -87,11 +92,27 @@ static void mix_chunk(int16_t *out) {
             float k = vo->releasing ? 0.00055f : (vo->level < vo->target ? 0.0011f : 0.0002f);
             vo->level += (vo->target - vo->level) * k * 2.0f;
             if (vo->releasing && vo->level < 0.0005f) { vo->active = 0; continue; }
+            /* A free reed starts a little flat and settles in about 40 ms. */
+            double bend = vo->age < 1800 ? 1.0 - 0.006 * (1.0 - vo->age / 1800.0) : 1.0;
             float x = lerp_table(table_low, vo->phase) + 0.55f * lerp_table(table_high, fmod(vo->phase * 2.0 * vo->detune, 1.0));
-            vo->low += (x - vo->low) * vo->bright;
-            acc += vo->low * vo->level * vo->gain;
-            vo->phase += vo->step;
+            x += 0.18f * lerp_table(table_low, vo->phase2);
+            /* Louder means brighter: the reed swings wider and buzzes more. */
+            float br = vo->bright * (0.55f + 0.6f * vo->level);
+            vo->low += (x - vo->low) * (br > 0.9f ? 0.9f : br);
+            /* Air: band-passed noise that follows the envelope, stronger as the note starts,
+             * plus a short clack of the button's pad in the first 6 ms. */
+            vo->rng = vo->rng * 1664525u + 1013904223u;
+            float wn = (float)((int32_t)vo->rng) / 2147483648.0f;
+            vo->n_lp += (wn - vo->n_lp) * 0.35f;
+            vo->n_hp += (vo->n_lp - vo->n_hp) * 0.04f;
+            float air = (vo->n_lp - vo->n_hp);
+            float breath = 0.035f + (vo->age < 3000 ? 0.09f * (1.0f - vo->age / 3000.0f) : 0.0f);
+            float clack = vo->age < 260 ? wn * 0.22f * (1.0f - vo->age / 260.0f) : 0.0f;
+            acc += (vo->low * vo->level + air * breath * vo->level) * vo->gain + clack * vo->gain;
+            vo->phase += vo->step * bend;
             if (vo->phase >= 1.0) vo->phase -= 1.0;
+            vo->phase2 += vo->step * bend * 1.0023;
+            if (vo->phase2 >= 1.0) vo->phase2 -= 1.0;
             vo->age++;
         }
         acc *= master;
@@ -169,8 +190,9 @@ int bando_note(int32_t midi, int32_t ms, int32_t gain) {
         for (int v = 0; v < VOICES; v++) if (voices[v].age > oldest) { oldest = voices[v].age; pick = v; }
     }
     Voice *vo = &voices[pick];
-    double hz = 440.0 * pow(2.0, (midi - 69) / 12.0);
-    if (!vo->active || vo->midi != midi) { vo->phase = 0; vo->level = 0; vo->low = 0; }
+    double hz = a4_hz * pow(2.0, (midi - 69) / 12.0);
+    if (!vo->active || vo->midi != midi) { vo->phase = 0; vo->phase2 = 0.37; vo->level = 0; vo->low = 0; vo->n_lp = 0; vo->n_hp = 0; }
+    vo->rng = 2463534242u ^ (uint32_t)(midi * 2654435761u);
     vo->active = 1;
     vo->midi = midi;
     vo->step = hz / RATE;
@@ -203,15 +225,23 @@ int bando_click(int32_t accent) {
     if (open_out() != 0) return -1;
     EnterCriticalSection(&lock);
     int n = RATE / 30;
-    double hz = accent ? 1800.0 : 1250.0;
+    /* 2: the bellows turns here, a higher and brighter click. */
+    double hz = accent == 2 ? 2600.0 : (accent ? 1800.0 : 1250.0);
     for (int i = 0; i < n; i++) {
         double t = (double)i / RATE;
         double env = exp(-t * 90.0);
-        click_buf[i] = (int16_t)(sin(2 * 3.14159265358979 * hz * t) * env * (accent ? 9000 : 6500));
+        click_buf[i] = (int16_t)(sin(2 * 3.14159265358979 * hz * t) * env * (accent == 2 ? 11000 : (accent ? 9000 : 6500)));
     }
     click_n = n;
     click_pos = 0;
     LeaveCriticalSection(&lock);
+    return 0;
+}
+
+/* The pitch of A4 in tenths of a hertz (4400 or 4420). */
+int bando_tuning(int32_t hz10) {
+    if (hz10 < 4000 || hz10 > 4600) return -1;
+    a4_hz = hz10 / 10.0;
     return 0;
 }
 
@@ -238,6 +268,18 @@ int64_t bando_clock_us(void) {
 
 /* The Open dialog for a MusicXML score. Writes the chosen path as UTF-8 into out and returns
  * its length in bytes, or 0 if the person cancelled. */
+/* Today as days since 1970, by the local clock: the practice log counts days with it. */
+int32_t bando_today(void) {
+    SYSTEMTIME st;
+    FILETIME ft;
+    ULARGE_INTEGER u;
+    GetLocalTime(&st);
+    SystemTimeToFileTime(&st, &ft);
+    u.LowPart = ft.dwLowDateTime;
+    u.HighPart = ft.dwHighDateTime;
+    return (int32_t)((u.QuadPart / 10000000ULL - 11644473600ULL) / 86400ULL);
+}
+
 int bando_open_dialog(uint8_t *out, size_t n) {
     wchar_t file[1024];
     file[0] = 0;
@@ -381,8 +423,44 @@ static BOOL CALLBACK icon_find(HWND w, LPARAM out) {
     DWORD pid = 0;
     GetWindowThreadProcessId(w, &pid);
     if (pid != GetCurrentProcessId() || !IsWindowVisible(w)) return TRUE;
+    /* Started from a terminal, the process also owns a pseudo-console window: skip it and
+     * take the app's own window, by its title. */
+    wchar_t title[64];
+    if (GetWindowTextW(w, title, 64) <= 0 || wcscmp(title, L"Bandone\u00f3n Studio") != 0) return TRUE;
     *(HWND *)out = w;
     return FALSE;
+}
+
+/* ---- Dropping a score on the window -----------------------------------------------------
+ * The window accepts files; the first one dropped is kept as UTF-8 and the app is told with an
+ * F12 key press, which it binds to "take the dropped file". */
+static WNDPROC orig_proc = NULL;
+static char dropped[4096];
+static volatile LONG dropped_len = 0;
+
+static LRESULT CALLBACK drop_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DROPFILES) {
+        HDROP h = (HDROP)wp;
+        wchar_t path[MAX_PATH * 4];
+        if (DragQueryFileW(h, 0, path, (UINT)(sizeof path / sizeof path[0])) > 0) {
+            int n = WideCharToMultiByte(CP_UTF8, 0, path, -1, dropped, (int)sizeof dropped, NULL, NULL);
+            InterlockedExchange(&dropped_len, n > 1 ? n - 1 : 0);
+            PostMessageW(w, WM_KEYDOWN, VK_F12, 0);
+            PostMessageW(w, WM_KEYUP, VK_F12, (LPARAM)0xC0000001);
+        }
+        DragFinish(h);
+        return 0;
+    }
+    return CallWindowProcW(orig_proc, w, msg, wp, lp);
+}
+
+/* Copies the path of the file dropped last into `out` and forgets it; its length in bytes, or
+ * 0 when nothing was dropped. */
+int bando_take_drop(uint8_t *out, size_t n) {
+    LONG len = InterlockedExchange(&dropped_len, 0);
+    if (len <= 0 || (size_t)len > n) return 0;
+    memcpy(out, dropped, (size_t)len);
+    return (int)len;
 }
 
 static DWORD WINAPI icon_thread(LPVOID arg) {
@@ -397,6 +475,8 @@ static DWORD WINAPI icon_thread(LPVOID arg) {
             HICON small = (HICON)LoadImageW(self, MAKEINTRESOURCEW(1), IMAGE_ICON, cs, cs, 0);
             if (big) SendMessageW(w, WM_SETICON, ICON_BIG, (LPARAM)big);
             if (small) SendMessageW(w, WM_SETICON, ICON_SMALL, (LPARAM)small);
+            orig_proc = (WNDPROC)SetWindowLongPtrW(w, GWLP_WNDPROC, (LONG_PTR)drop_proc);
+            DragAcceptFiles(w, TRUE);
             return 0;
         }
         Sleep(100);

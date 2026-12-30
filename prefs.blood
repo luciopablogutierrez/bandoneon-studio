@@ -31,6 +31,14 @@ pub struct Prefs {
     hmode: u64 = 0
     accomp: u64 = 0
     tip: u64 = 0
+    // Practice log (see progress.blood).
+    last_day: u64 = 0
+    week: u64 = 0
+    streak: u64 = 0
+    total_min: u64 = 0
+    sec_acc: u64 = 0
+    // Tuning: 0 is A = 440 Hz, 1 is A = 442 Hz.
+    a4: u64 = 0
 }
 
 pub const LABEL_NAMES: [str; 4] = ["Nota", "Nota y octava", "Número del botón", "Nada, para memorizar"]
@@ -65,6 +73,12 @@ pub fn sanitize(p: Prefs) -> Prefs {
         hmode: p.hmode % HARMONY_MODES.len()
         accomp: p.accomp % ACCOMP_NAMES.len()
         tip: p.tip % TIPS.len()
+        last_day: p.last_day
+        week: p.week % (1 << 63)
+        streak: std.num.min(p.streak, 100000)
+        total_min: p.total_min
+        sec_acc: p.sec_acc % 60
+        a4: p.a4 % 2
     }
 }
 
@@ -108,4 +122,28 @@ test "bad values fall back to safe ones" {
     assert p.speed == 150
     assert p.lesson < lessons().len()
     assert p.scale_root == 1
+}
+
+/// The scores opened last, newest first: one path per line in recent.txt, next to the prefs.
+pub fn load_recent_from(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let bytes = std.sys.Fs.read(std.path.join(dir, "recent.txt")) ?? []
+    let text = std.text.from_utf8(bytes) ?? ""
+    for line in text.split("\n") {
+        let l = line.trim()
+        if !l.is_empty() && out.len() < 5 {
+            out.push(l.clone())
+        }
+    }
+    out
+}
+
+pub fn save_recent_to(dir: str, paths: Vec<str>) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text(std.path.join(dir, "recent.txt"), std.text.join(paths, "\n"))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
 }
