@@ -162,6 +162,11 @@ pub struct State {
     mic_gen: u64 = 0
     mic_note: u64 = NONE
     mic_same: u64 = 0
+    // The tuner (Keyboard tab): the last pitch heard (0: none), its note and offset in cents,
+    // smoothed while the note stays the same.
+    tuner_hz100: u64 = 0
+    tuner_midi: u64 = NONE
+    tuner_cents: f32 = 0.0
     // What the microphone noticed about the bellows, shown under the wait-mode line.
     mic_hint: str = ""
     // Practice time not yet written to the log, the clock at the last tick (0: not counting),
@@ -353,6 +358,13 @@ fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
             out[k] = 3
         }
     }
+    if s.p.tab == TAB_KEYS && s.mic_on && s.tuner_hz100 > 0 && s.tuner_midi != NONE {
+        for i in 0..key_count(s.p.system, hand) {
+            if key_note(s.p.system, hand, i, dir) == s.tuner_midi {
+                out[i] = 3
+            }
+        }
+    }
     if s.flash != NONE && s.flash / 1000 == hand {
         out[s.flash % 1000] = if s.flash_kind == 2 { 5 } else if s.flash_kind == 1 { 3 } else { 1 }
     }
@@ -465,6 +477,54 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
                     }
                 }
             }
+        }
+    }
+}
+
+// ---- The tuner ----------------------------------------------------------------------------
+
+/// The tuner: the note the microphone hears, how many cents it is off the chosen A (440 or
+/// 442), a scale from 50 cents flat to 50 sharp, and the buttons with that note light up.
+fn tuner_card(mut v: ui.View<Msg>, s: State, card: ui.StyleId, h2: ui.StyleId, body: ui.StyleId, small: ui.StyleId, btn_on: ui.StyleId, btn_quiet: ui.StyleId) {
+    let big = v.style(ui.Style { font: ui.Font.sized(34.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
+    let seg = ui.Style { radius: 3.0 }
+    let seg_off = v.style(ui.Style { bg: .Some(paper3()), ..seg })
+    let seg_mid = v.style(ui.Style { bg: .Some(rule_c()), ..seg })
+    let seg_ok = v.style(ui.Style { bg: .Some(mint()), ..seg })
+    let seg_far = v.style(ui.Style { bg: .Some(pear()), ..seg })
+    v.col("tuner", ui.Box { w: .Fixed { pt: 480.0 }, gap: 12.0, style: card }) { mut v =>
+        v.row("h", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            v.text("t", t(s.p.lang, "Afinador"), h2)
+            v.button_styled("mic", t(s.p.lang, if s.mic_on { "Escuchando mi bandoneón" } else { "Usar el micrófono" }), if s.mic_on { btn_on } else { btn_quiet }, Msg.Mic)
+            v.text("a", t(s.p.lang, if s.p.a4 == 1 { "La 442" } else { "La 440" }), small)
+        }
+        if s.mic_failed {
+            v.text("e", t(s.p.lang, "No encontré un micrófono."), body)
+        } else if !s.mic_on {
+            v.text("d", t(s.p.lang, "Tocá una nota larga y pareja: el afinador dice qué nota suena, cuántos cents se aparta y qué botones la tienen."), body)
+        } else if s.tuner_hz100 == 0 || s.tuner_midi == NONE {
+            v.text("d", t(s.p.lang, "Tocá una nota…"), body)
+        } else {
+            let c = s.tuner_cents
+            let ok = std.f32.abs(c) <= 5.0
+            v.row("r", ui.Box { gap: 18.0, align: .Center }) { mut v =>
+                v.text("n", note_full(s.p.naming, s.tuner_midi), big)
+                v.col("i", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
+                    let sign = if c >= 0.0 { "+" } else { "−" }
+                    v.text("c", tf(s.p.lang, "{0} cents", ["${sign}${std.f32.round(std.f32.abs(c)).to_u64()}"]), body)
+                    v.text("hz", "${s.tuner_hz100 / 100}.${(s.tuner_hz100 % 100) / 10} Hz", small)
+                }
+                v.text("v", t(s.p.lang, if ok { "Afinada" } else if c < 0.0 { "Baja: le falta altura" } else { "Alta: se pasa" }), body)
+            }
+            // 21 marks of 5 cents each, from -50 to +50.
+            let at = std.f32.clamp(std.f32.round(c / 5.0) + 10.0, 0.0, 20.0).to_u64()
+            v.row("scale", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                for i in 0..21u64 {
+                    let st = if i == at { if ok { seg_ok } else { seg_far } } else if i == 10 { seg_mid } else { seg_off }
+                    v.col("m${i}", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: if i == at { 30.0 } else { 18.0 } }, style: st }) { mut v => }
+                }
+            }
+            v.text("k", t(s.p.lang, "Los botones verdes tienen esta nota con el fuelle que está marcado arriba."), small)
         }
     }
 }
@@ -615,7 +675,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 }
             }
             if s.p.tab == TAB_KEYS {
-                v.col("keys", ui.Box { gap: 12.0, style: card }) { mut v =>
+                v.row("kt", ui.Box { gap: 16.0 }) { mut v =>
+                v.col("keys", ui.Box { w: .Fill, gap: 12.0, style: card }) { mut v =>
                     v.text("t", t(s.p.lang, "Explorá el teclado"), h2)
                     v.text("d", t(s.p.lang, "Tocá un botón para escucharlo. Cambiá el fuelle y mirá cómo cambian las notas: cada botón da una nota abriendo y otra cerrando."), body)
                     v.row("r1", ui.Box { gap: 12.0, align: .Center }) { mut v =>
@@ -643,6 +704,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         }
                     }
                     v.text("tip", t(s.p.lang, "Consejo: los botones que no muestran una segunda nota suenan igual en los dos sentidos."), small)
+                }
+                tuner_card(mut v, s, card, h2, body, small, btn_on, btn_quiet)
                 }
             } else {
                 v.col("player", ui.Box { gap: 12.0, style: card }) { mut v =>
@@ -1771,6 +1834,13 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
                         s.mic_same = 0
                     }
                     s.mic_note = m
+                    let hz = detect_hz100(buf, SAMPLE_RATE)
+                    if hz > 0 {
+                        let tu = tuned_at(hz, a4_of(s))
+                        s.tuner_cents = if tu.midi == s.tuner_midi { s.tuner_cents * 0.6 + tu.cents * 0.4 } else { tu.cents }
+                        s.tuner_midi = tu.midi
+                    }
+                    s.tuner_hz100 = hz
                     if s.waiting {
                         hear(mut s, buf, m)
                     }

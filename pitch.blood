@@ -111,6 +111,20 @@ pub fn tuning_of(hz100: u64) -> Tuning {
     Tuning { midi: near.to_u64(), cents50: std.f32.clamp(cents + 50.0 + 0.5, 0.0, 100.0).to_u64() }
 }
 
+/// The same for the tuner, against the chosen A (440 or 442 Hz): the nearest note and how far
+/// from it, in cents (negative is flat).
+pub struct Tuned {
+    midi: u64
+    cents: f32
+}
+
+pub fn tuned_at(hz100: u64, a4: f32) -> Tuned {
+    let hz = hz100.to_f32() / 100.0
+    let m = 69.0 + 12.0 * std.f32.log2(hz / a4)
+    let near = std.f32.round(m)
+    Tuned { midi: near.to_u64(), cents: (m - near) * 100.0 }
+}
+
 pub const SAMPLE_RATE: u64 = 44100
 
 /// A test tone like a bandoneon voice: two reeds an octave apart with a few harmonics.
@@ -211,4 +225,16 @@ test "it hears the notes of a chord" {
     let got = notes_present(mix, [50, 53, 57, 49, 55], 440.0)
     assert got[0] && got[1] && got[2]
     assert !got[3] && !got[4]
+}
+
+test "the tuner measures cents against the chosen A" {
+    let a = tuned_at(44000, 440.0)
+    assert a.midi == 69 && std.f32.abs(a.cents) < 0.5
+    // 442 Hz is about 7.9 cents sharp of A = 440, and in tune against A = 442.
+    let b = tuned_at(44200, 440.0)
+    assert b.midi == 69 && b.cents > 7.0 && b.cents < 9.0
+    assert std.f32.abs(tuned_at(44200, 442.0).cents) < 0.5
+    // A reed tone at C4 is found and sits within a few cents.
+    let c = tuned_at(detect_hz100(reed_tone(60, TUNER_SAMPLES), SAMPLE_RATE), 440.0)
+    assert c.midi == 60 && std.f32.abs(c.cents) < 5.0
 }

@@ -1,9 +1,20 @@
 es	en	fr	de	zh	ja
+Afinador	Tuner	Accordeur	Stimmgerät	调音器	チューナー
+Escuchando mi bandoneón	Listening to my bandoneon	J'écoute mon bandonéon	Ich höre mein Bandoneon	正在听我的班多钮手风琴	自分のバンドネオンを聴いています
+Usar el micrófono	Use the microphone	Utiliser le micro	Mikrofon verwenden	使用麦克风	マイクを使う
+La 442	A 442	La 442	A 442	A 442	A 442
+La 440	A 440	La 440	A 440	A 440	A 440
+No encontré un micrófono.	No microphone found.	Aucun micro trouvé.	Kein Mikrofon gefunden.	没有找到麦克风。	マイクが見つかりません。
+Tocá una nota larga y pareja: el afinador dice qué nota suena, cuántos cents se aparta y qué botones la tienen.	Play a long, steady note: the tuner tells you which note sounds, how many cents it is off and which buttons have it.	Jouez une note longue et régulière : l'accordeur indique la note, de combien de cents elle s'écarte et quels boutons l'ont.	Spiel einen langen, gleichmäßigen Ton: Das Stimmgerät zeigt, welcher Ton klingt, wie viele Cent er abweicht und welche Knöpfe ihn haben.	演奏一个长而平稳的音：调音器会显示是哪个音、偏差多少音分，以及哪些按钮有这个音。	長く安定した音を弾いてください。チューナーが、鳴っている音、何セントずれているか、その音を持つボタンを示します。
+Tocá una nota…	Play a note…	Jouez une note…	Spiel einen Ton…	请演奏一个音…	音を弾いてください…
+{0} cents	{0} cents	{0} cents	{0} Cent	{0} 音分	{0} セント
+Afinada	In tune	Juste	Gestimmt	音准	合っています
+Baja: le falta altura	Flat: too low	Trop basse	Zu tief	偏低	低い
+Alta: se pasa	Sharp: too high	Trop haute	Zu hoch	偏高	高い
+Los botones verdes tienen esta nota con el fuelle que está marcado arriba.	The green buttons have this note with the bellows shown above.	Les boutons verts ont cette note avec le soufflet indiqué en haut.	Die grünen Knöpfe haben diesen Ton mit der oben angezeigten Balgrichtung.	绿色按钮在上方所示的风箱方向下有这个音。	緑のボタンは、上に表示された蛇腹の向きでこの音を持っています。
 Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio
 Sonido grabado	Recorded sound	Son enregistré	Aufgenommener Klang	录制音色	録音した音
 Sonido sintético	Synthesized sound	Son synthétique	Synthetischer Klang	合成音色	合成音
-La 442	A 442	La 442	A 442	A 442	A 442
-La 440	A 440	La 440	A 440	A 440	A 440
 Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi
 Volumen {0}	Volume {0}	Volume {0}	Lautstärke {0}	音量 {0}	音量 {0}
 Acerca de	About	À propos	Über	关于	このアプリについて
@@ -114,8 +125,6 @@ Metrónomo	Metronome	Métronome	Metronom	节拍器	メトロノーム
 Repitiendo {0}–{1}	Looping {0}–{1}	Répétition {0}–{1}	Wiederhole {0}–{1}	循环 {0}–{1}	{0}–{1}を繰り返し中
 Repetir estos compases	Loop these bars	Répéter ces mesures	Diese Takte wiederholen	循环这几小节	この小節を繰り返す
 Esperar a que toque	Wait for me to play	Attendre que je joue	Warten, bis ich spiele	等我弹奏	演奏を待つ
-Escuchando mi bandoneón	Listening to my bandoneon	J'écoute mon bandonéon	Ich höre mein Bandoneon	正在听我的班多钮手风琴	自分のバンドネオンを聴いています
-Usar el micrófono	Use the microphone	Utiliser le micro	Mikrofon verwenden	使用麦克风	マイクを使う
 Fuelle sugerido	Suggested bellows	Soufflet suggéré	Empfohlener Balg	建议风箱方向	おすすめの蛇腹
 Te espero: tocá los botones amarillos (con el micrófono también vale un acorde entero).	Waiting for you: play the yellow buttons (with the microphone a full chord counts too).	Je t'attends : joue les boutons jaunes (avec le micro, un accord entier compte aussi).	Ich warte: Spiel die gelben Knöpfe (mit dem Mikrofon zählt auch ein ganzer Akkord).	等你：按下黄色按键（用麦克风时弹整个和弦也算）。	待っています：黄色のボタンを押してください（マイクなら和音全体でもOKです）。
 No encontré un micrófono: tocá los botones en pantalla.	No microphone found: tap the buttons on screen.	Je n'ai pas trouvé de micro : joue les boutons à l'écran.	Kein Mikrofon gefunden: Tipp die Knöpfe auf dem Bildschirm an.	没找到麦克风：请点屏幕上的按键。	マイクが見つかりません。画面のボタンを押してください。
