@@ -45,7 +45,7 @@ The interface comes in Spanish, English, French, German, Chinese and Japanese: t
 
 | Tab | What it is for |
 |---|---|
-| **Teclado** | Both hands as you see them while playing: left hand (33 buttons, bass and chords) and right hand (38 buttons, the melody). Each button shows its note for the current bellows direction, coloured by octave like the classic charts (2 violet, 3 orange, 4 green, 5 pink, 6 blue). Click a button to hear it; switch between **Abriendo** ⊓ and **Cerrando** ⊔, show the other direction's note, the historical button number or nothing at all to memorize. |
+| **Teclado** | Both hands as you see them while playing: left hand (33 buttons, bass and chords) and right hand (38 buttons, the melody). Each button shows its note for the current bellows direction, coloured by octave like the classic charts (2 violet, 3 orange, 4 green, 5 pink, 6 blue). Click a button to hear it; switch between **Abriendo** ⊓ and **Cerrando** ⊔, show the other direction's note, the historical button number or nothing at all to memorize. Switch the system between the Argentine 142 and the German 144-voice Einheitsbandonion (37 + 35 buttons; lessons, fingerings and chord shapes stay those of the 142). Turn on the computer keyboard to play one hand from it: each button shows its key, Space turns the bellows and Enter changes hands. |
 | **Partitura** | Open a `.musicxml`, `.xml` or compressed `.mxl` score, from the button or by dropping the file onto the window; the last five stay one click away. The top staff goes to the right hand and the bottom one to the left. While it plays, the buttons light up and the next ones are marked. Bow marks in the score set the bellows; without them the app suggests a direction per bar so the fewest notes are missing, and you can flip any bar. Speed from 30 to 150 %, metronome, loop over a few bars, practice one hand while the app plays the other, and **wait mode**, which stops until you press the right buttons (by mouse or through the microphone). Repeats and first and second endings are expanded. The score itself is engraved by Verovio, page by page, with the bar being played tinted and a cursor at the playing spot; the page turns by itself and a click on any bar goes there. (Without the engraver DLLs the app falls back to its own simple staff.) |
 | **Ejercicios** | Five kinds of practice, described below. |
 
@@ -99,7 +99,7 @@ For the engraved score, also run `powershell -ExecutionPolicy Bypass -File tools
 
 | File | What it holds |
 |---|---|
-| `layout_data.blood`, `layout.blood` | The 142 voices: position, opening and closing note of every button, historical numbers and C major fingers. |
+| `layout_data.blood`, `layout_data_144.blood`, `layout.blood` | The 142 and 144 voices: position, opening and closing note of every button, the 142's historical numbers and C major fingers, and which computer key plays each button. |
 | `score.blood` | MusicXML reader (partwise, ties, chords, grace notes, repeats, endings, bowings, tempo) and `.mxl` unzipping. |
 | `timeline.blood` | The playing order, the timeline of notes per hand and the suggested bellows. |
 | `lessons.blood`, `exercises.blood`, `harmony.blood` | Lessons, scales, chord voicings, progressions, the quiz, degrees, functions and cadences. |
