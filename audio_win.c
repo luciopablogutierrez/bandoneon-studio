@@ -105,6 +105,26 @@ int64_t bando_clock_us(void) {
 
 /* The Open dialog for a MusicXML score. Writes the chosen path as UTF-8 into out and returns
  * its length in bytes, or 0 if the person cancelled. */
+/* The system's appearance, for the automatic theme: 1 when Windows shows apps in dark mode
+ * (HKCU ...\Themes\Personalize, AppsUseLightTheme = 0), 0 otherwise or when the value is missing. */
+int32_t bando_os_dark(void) {
+    DWORD light = 1, size = sizeof light;
+    if (RegGetValueA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                     "AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size) != ERROR_SUCCESS) return 0;
+    return light == 0 ? 1 : 0;
+}
+
+#ifndef SPI_GETCLIENTAREAANIMATION
+#define SPI_GETCLIENTAREAANIMATION 0x1042
+#endif
+/* 1 when Windows asks for fewer animations (Settings > Accessibility > Visual effects >
+ * Animation effects off), 0 otherwise. */
+int32_t bando_os_reduce_motion(void) {
+    BOOL on = TRUE;
+    if (!SystemParametersInfoA(SPI_GETCLIENTAREAANIMATION, 0, &on, 0)) return 0;
+    return on ? 0 : 1;
+}
+
 /* Today as days since 1970, by the local clock: the practice log counts days with it. */
 int32_t bando_today(void) {
     SYSTEMTIME st;

@@ -1,0 +1,179 @@
+namespace bando
+
+// ---- Design tokens ------------------------------------------------------------------------
+// Every colour the app paints comes from a Pal: one per theme (light or dark) and contrast
+// (normal or high). Widgets ask for a role (the page, the text, the opening bellows), never for
+// a literal colour, so a theme change is one value swap. Colours are 0xRRGGBB, so the contrast
+// tests in a11y.blood can measure them.
+
+@derive(Copy, Eq)
+pub struct Pal {
+    // Surfaces, from the page to what sits on it.
+    bg: u32
+    bar: u32
+    sunken: u32
+    surface: u32
+    // Text: titles and strong text, body text, secondary notes.
+    text: u32
+    text2: u32
+    muted: u32
+    // Lines: rules between parts, edges of buttons and keys.
+    rule: u32
+    edge: u32
+    // The action colour (pear) and the text that sits on it.
+    accent: u32
+    accent_hover: u32
+    accent_deep: u32
+    on_accent: u32
+    // A chosen option: dark on light, light on dark.
+    inverse: u32
+    inverse_hover: u32
+    on_inverse: u32
+    // The bellows: fills that carry white text, and the same meaning as text on the page.
+    open: u32
+    close: u32
+    on_dir: u32
+    open_text: u32
+    close_text: u32
+    // What went right: the key fill and the text colour.
+    ok_fill: u32
+    ok_text: u32
+    // The harmony chips: tonic, subdominant and dominant tints, with the page's text on them.
+    tint_t: u32
+    tint_s: u32
+    tint_d: u32
+    // Text on the pastel octave stickers, which stay light in every theme.
+    on_sticker: u32
+    // The grille drawn behind the keys, and how strong it is.
+    grille: u32
+    grille_alpha: f32
+    // Edge width of buttons and keys: thicker in high contrast.
+    line: f32
+    // Text scale, 0.75 to 2.0, and the key scale (capped so the charts fit).
+    fs: f32
+    keys: f32
+    dark: bool
+    high: bool
+}
+
+pub fn pal_light() -> Pal {
+    Pal {
+        bg: 0xF7F5EC, bar: 0xF0EDE0, sunken: 0xE6E1D1, surface: 0xFCFBF6
+        text: 0x12161C, text2: 0x272C32, muted: 0x565B63
+        rule: 0xD7D4C9, edge: 0xD2C6AA
+        accent: 0xF7D21A, accent_hover: 0xFADE5A, accent_deep: 0xC9A000, on_accent: 0x12161C
+        inverse: 0x12161C, inverse_hover: 0x272C32, on_inverse: 0xF7F5EC
+        open: 0x0064BE, close: 0xC8363A, on_dir: 0xFFFFFF, open_text: 0x005AAB, close_text: 0xB02A2E
+        ok_fill: 0x70E093, ok_text: 0x00713E
+        tint_t: 0xD6F0DE, tint_s: 0xFCF0C4, tint_d: 0xFAD6D4
+        on_sticker: 0x12161C
+        grille: 0x786446, grille_alpha: 0.10
+        line: 1.0, fs: 1.0, keys: 1.0, dark: false, high: false
+    }
+}
+
+pub fn pal_dark() -> Pal {
+    Pal {
+        bg: 0x1A1916, bar: 0x23211D, sunken: 0x2E2B25, surface: 0x24221E
+        text: 0xF4F0E6, text2: 0xDCD6C8, muted: 0xADA797
+        rule: 0x3A372F, edge: 0x5A5443
+        accent: 0xF2CC1A, accent_hover: 0xF7DA55, accent_deep: 0xC9A000, on_accent: 0x12161C
+        inverse: 0xF4F0E6, inverse_hover: 0xDCD6C8, on_inverse: 0x1A1916
+        open: 0x1F6FC8, close: 0xC0392B, on_dir: 0xFFFFFF, open_text: 0x8CC2F7, close_text: 0xFF9489
+        ok_fill: 0x5FCB86, ok_text: 0x86E0A6
+        tint_t: 0x1F4430, tint_s: 0x4A3F14, tint_d: 0x55282A
+        on_sticker: 0x12161C
+        grille: 0xE8DCC0, grille_alpha: 0.07
+        line: 1.0, fs: 1.0, keys: 1.0, dark: true, high: false
+    }
+}
+
+pub fn pal_light_high() -> Pal {
+    Pal {
+        bg: 0xFFFFFF, bar: 0xFFFFFF, sunken: 0xE8E8E8, surface: 0xFFFFFF
+        text: 0x000000, text2: 0x000000, muted: 0x2B2B2B
+        rule: 0x000000, edge: 0x000000
+        accent: 0xFFD400, accent_hover: 0xFFE14D, accent_deep: 0x000000, on_accent: 0x000000
+        inverse: 0x000000, inverse_hover: 0x2B2B2B, on_inverse: 0xFFFFFF
+        open: 0x004C99, close: 0xA1121A, on_dir: 0xFFFFFF, open_text: 0x004C99, close_text: 0xA1121A
+        ok_fill: 0x7FE0A0, ok_text: 0x005A2E
+        tint_t: 0xC8F0D4, tint_s: 0xFFF0A8, tint_d: 0xFFD0CC
+        on_sticker: 0x000000
+        grille: 0x000000, grille_alpha: 0.0
+        line: 2.0, fs: 1.0, keys: 1.0, dark: false, high: true
+    }
+}
+
+pub fn pal_dark_high() -> Pal {
+    Pal {
+        bg: 0x000000, bar: 0x000000, sunken: 0x1C1C1C, surface: 0x000000
+        text: 0xFFFFFF, text2: 0xFFFFFF, muted: 0xE0E0E0
+        rule: 0xFFFFFF, edge: 0xFFFFFF
+        accent: 0xFFD400, accent_hover: 0xFFE14D, accent_deep: 0xFFFFFF, on_accent: 0x000000
+        inverse: 0xFFFFFF, inverse_hover: 0xE0E0E0, on_inverse: 0x000000
+        open: 0x0A58B0, close: 0xB0121C, on_dir: 0xFFFFFF, open_text: 0x9CCBFF, close_text: 0xFF9C94
+        ok_fill: 0x7FE0A0, ok_text: 0x8CF0B0
+        tint_t: 0x0F4024, tint_s: 0x4A3D00, tint_d: 0x5C1010
+        on_sticker: 0x000000
+        grille: 0xFFFFFF, grille_alpha: 0.0
+        line: 2.0, fs: 1.0, keys: 1.0, dark: true, high: true
+    }
+}
+
+/// The four palettes, for the tests that measure every one.
+pub fn all_pals() -> Vec<Pal> {
+    [pal_light(), pal_dark(), pal_light_high(), pal_dark_high()]
+}
+
+/// The palette for a theme, a contrast and a text size in percent (75 to 200).
+pub fn pal_for(dark: bool, high: bool, text_pct: u64) -> Pal {
+    let p = if dark && high { pal_dark_high() } else if dark { pal_dark() } else if high { pal_light_high() } else { pal_light() }
+    let fs = std.num.clamp(text_pct, TEXT_MIN, TEXT_MAX).to_f32() / 100.0
+    Pal { fs: fs, keys: if fs > KEYS_MAX { KEYS_MAX } else if fs < 1.0 { 1.0 } else { fs }, ..p }
+}
+
+/// The text sizes the A- and A+ buttons step through, in percent.
+pub const TEXT_STEPS: [u64; 8] = [75, 90, 100, 110, 125, 150, 175, 200]
+pub const TEXT_MIN: u64 = 75
+pub const TEXT_MAX: u64 = 200
+/// The keyboard charts grow with the text only this far, so both hands still fit side by side.
+pub const KEYS_MAX: f32 = 1.25
+
+pub fn text_step(pct: u64, up: bool) -> u64 {
+    if up {
+        for i in 0..TEXT_STEPS.len() {
+            if TEXT_STEPS[i] > pct { return TEXT_STEPS[i] }
+        }
+        return TEXT_MAX
+    }
+    let best = TEXT_MIN
+    for i in 0..TEXT_STEPS.len() {
+        if TEXT_STEPS[i] < pct { best = TEXT_STEPS[i] }
+    }
+    best
+}
+
+/// The octave stickers students know from the keyboard charts: violet 2, orange 3, green 4,
+/// pink 5, blue 6. They keep their colour in every theme, with dark text on them.
+pub fn octave_rgb(o: u64) -> u32 {
+    match o {
+        2 => 0xC4B8F0
+        3 => 0xFAC4A0
+        4 => 0xA6E8D6
+        5 => 0xF4BEE4
+        6 => 0xAACEF4
+        _ => 0xECE8DC
+    }
+}
+
+test "the text size steps stay between 75 and 200 percent" {
+    assert text_step(100, true) == 110
+    assert text_step(100, false) == 90
+    assert text_step(200, true) == 200
+    assert text_step(75, false) == 75
+    assert text_step(130, false) == 125
+    assert pal_for(false, false, 500).fs == 2.0
+    assert pal_for(false, false, 10).fs == 0.75
+    assert pal_for(true, false, 200).keys == KEYS_MAX
+    assert pal_for(true, true, 100).high
+}

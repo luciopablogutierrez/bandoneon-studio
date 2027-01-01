@@ -48,6 +48,12 @@ pub struct Prefs {
     pc_hand: u64 = 0
     // Keyboard system, SYS_* in layout.blood: the Argentine 142 or the German 144.
     system: u64 = 0
+    // Appearance, THEME_* and MOTION_* in theme.blood: light, dark or the system's theme, the
+    // text size in percent (75 to 200), high contrast, and the animations.
+    theme: u64 = 0
+    text_pct: u64 = 100
+    high_contrast: bool = false
+    motion: u64 = 0
 }
 
 pub const LABEL_NAMES: [str; 4] = ["Nota", "Nota y octava", "Número del botón", "Nada, para memorizar"]
@@ -91,6 +97,10 @@ pub fn sanitize(p: Prefs) -> Prefs {
         sound: p.sound % 2
         pc_hand: p.pc_hand % 3
         system: p.system % 2
+        theme: p.theme % THEME_NAMES.len()
+        text_pct: std.num.clamp(p.text_pct, TEXT_MIN, TEXT_MAX)
+        high_contrast: p.high_contrast
+        motion: p.motion % MOTION_NAMES.len()
         a4: p.a4 % 2
     }
 }

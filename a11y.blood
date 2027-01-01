@@ -1,0 +1,105 @@
+namespace bando
+
+// ---- Accessibility checks -----------------------------------------------------------------
+// WCAG 2.1 contrast: relative luminance of sRGB colours, and the ratio (L1 + 0.05) / (L2 + 0.05).
+// AA asks 4.5:1 for normal text and 3:1 for large text (18pt, or 14pt bold) and for the parts
+// of a control; AAA asks 7:1 and 4.5:1. https://www.w3.org/TR/WCAG21/#dfn-relative-luminance
+
+fn channel(v: u32) -> f64 {
+    let s = v.to_f64() / 255.0
+    if s <= 0.04045 { s / 12.92 } else { std.f64.pow((s + 0.055) / 1.055, 2.4) }
+}
+
+/// Relative luminance of 0xRRGGBB, 0 for black to 1 for white.
+pub fn luminance(rgb: u32) -> f64 {
+    0.2126 * channel((rgb >> 16) & 0xFF) + 0.7152 * channel((rgb >> 8) & 0xFF) + 0.0722 * channel(rgb & 0xFF)
+}
+
+/// The contrast ratio of two colours (1 to 21), and whether it passes AA and AAA for normal
+/// text (4.5:1 and 7:1).
+pub fn check_contrast(fg: u32, bg: u32) -> (f64, bool, bool) {
+    let a = luminance(fg)
+    let b = luminance(bg)
+    let hi = std.f64.max(a, b)
+    let lo = if hi == a { b } else { a }
+    let ratio = (hi + 0.05) / (lo + 0.05)
+    (ratio, ratio >= 4.5, ratio >= 7.0)
+}
+
+/// AA for large text and for the visible parts of controls: 3:1.
+pub fn passes_large(fg: u32, bg: u32) -> bool {
+    let (ratio, _, _) = check_contrast(fg, bg)
+    ratio >= 3.0
+}
+
+pub fn passes_aa(fg: u32, bg: u32) -> bool {
+    let (_, aa, _) = check_contrast(fg, bg)
+    aa
+}
+
+/// The text colour that reads best on a fill: the palette's text or the dark sticker text.
+pub fn text_on(p: Pal, fill: u32) -> u32 {
+    let (a, _, _) = check_contrast(p.text, fill)
+    let (b, _, _) = check_contrast(p.on_sticker, fill)
+    if a >= b { p.text } else { p.on_sticker }
+}
+
+fn near(a: f64, b: f64) -> bool {
+    std.f64.abs(a - b) < 0.01
+}
+
+test "contrast follows the WCAG formula" {
+    let (r1, aa1, aaa1) = check_contrast(0x000000, 0xFFFFFF)
+    assert near(r1, 21.0) && aa1 && aaa1
+    let (r2, aa2, _) = check_contrast(0xFFFFFF, 0xFFFFFF)
+    assert near(r2, 1.0) && !aa2
+    // The order of the two colours does not matter.
+    let (r3, _, _) = check_contrast(0xFFFFFF, 0x000000)
+    assert near(r3, 21.0)
+    // #767676 on white is the lightest grey that passes AA; #777777 just misses it.
+    let (r4, aa4, aaa4) = check_contrast(0x767676, 0xFFFFFF)
+    assert aa4 && !aaa4 && r4 > 4.5 && r4 < 4.6
+    let (_, aa5, _) = check_contrast(0x777777, 0xFFFFFF)
+    assert !aa5
+    assert passes_large(0x777777, 0xFFFFFF)
+}
+
+test "every text colour of every theme passes AA on what it sits on" {
+    for p in all_pals() {
+        for bg in [p.bg, p.bar, p.surface] {
+            assert passes_aa(p.text, bg)
+            assert passes_aa(p.text2, bg)
+            assert passes_aa(p.muted, bg)
+            assert passes_aa(p.open_text, bg)
+            assert passes_aa(p.close_text, bg)
+            assert passes_aa(p.ok_text, bg)
+        }
+        assert passes_aa(p.text2, p.sunken)
+        assert passes_aa(p.on_accent, p.accent)
+        assert passes_aa(p.on_accent, p.accent_hover)
+        assert passes_aa(p.on_inverse, p.inverse)
+        assert passes_aa(p.on_inverse, p.inverse_hover)
+        assert passes_aa(p.on_dir, p.open)
+        assert passes_aa(p.on_dir, p.close)
+        assert passes_aa(text_on(p, p.ok_fill), p.ok_fill)
+        assert passes_aa(text_on(p, p.surface), p.surface)
+        for tint in [p.tint_t, p.tint_s, p.tint_d] {
+            assert passes_aa(p.text, tint)
+        }
+        for o in 1..7u64 {
+            assert passes_aa(p.on_sticker, octave_rgb(o))
+        }
+    }
+}
+
+test "high contrast reaches AAA for text and 3:1 for every edge" {
+    for p in [pal_light_high(), pal_dark_high()] {
+        let (_, _, aaa) = check_contrast(p.text, p.bg)
+        assert aaa
+        let (_, _, aaa2) = check_contrast(p.muted, p.bg)
+        assert aaa2
+        assert passes_large(p.edge, p.bg)
+        assert passes_large(p.rule, p.bg)
+        assert passes_large(p.accent_deep, p.bg)
+    }
+}

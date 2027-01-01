@@ -14,6 +14,7 @@
 #include <limits.h>
 #include <mach-o/dyld.h>
 #include <AudioToolbox/AudioToolbox.h>
+#include <CoreFoundation/CoreFoundation.h>
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 #define BANDO_LOCK() pthread_mutex_lock(&lock)
@@ -99,6 +100,27 @@ int64_t bando_clock_us(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (int64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
+
+/* The system's appearance, for the automatic theme: 1 when macOS is in Dark mode
+ * (AppleInterfaceStyle = Dark in the global domain), 0 otherwise. */
+int32_t bando_os_dark(void) {
+    CFPreferencesAppSynchronize(kCFPreferencesAnyApplication);
+    CFPropertyListRef v = CFPreferencesCopyAppValue(CFSTR("AppleInterfaceStyle"), kCFPreferencesAnyApplication);
+    if (!v) return 0;
+    int dark = CFGetTypeID(v) == CFStringGetTypeID() &&
+               CFStringCompare((CFStringRef)v, CFSTR("Dark"), kCFCompareCaseInsensitive) == kCFCompareEqualTo;
+    CFRelease(v);
+    return dark ? 1 : 0;
+}
+
+/* 1 when macOS asks for fewer animations (Accessibility > Display > Reduce motion). */
+int32_t bando_os_reduce_motion(void) {
+    CFStringRef dom = CFSTR("com.apple.universalaccess");
+    CFPreferencesAppSynchronize(dom);
+    Boolean valid = false;
+    Boolean on = CFPreferencesGetAppBooleanValue(CFSTR("reduceMotion"), dom, &valid);
+    return valid && on ? 1 : 0;
 }
 
 /* Today as days since 1970, by the local clock: the practice log counts days with it. */

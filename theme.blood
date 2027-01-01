@@ -1,0 +1,115 @@
+namespace bando
+
+// ---- Themes -------------------------------------------------------------------------------
+// The student picks light, dark or automatic (follow the system); prefs.json keeps the choice.
+// The system's appearance comes through the Look service: the live layer asks Windows or macOS
+// (bando_os_dark and bando_os_reduce_motion in audio_win.c and audio_mac.c), the test layers
+// answer fixed values.
+
+pub const THEME_LIGHT: u64 = 0
+pub const THEME_DARK: u64 = 1
+pub const THEME_AUTO: u64 = 2
+pub const THEME_NAMES: [str; 3] = ["Claro", "Oscuro", "Automático"]
+
+pub const MOTION_AUTO: u64 = 0
+pub const MOTION_REDUCED: u64 = 1
+pub const MOTION_FULL: u64 = 2
+pub const MOTION_NAMES: [str; 3] = ["Como el sistema", "Reducidas", "Completas"]
+
+/// What the operating system says about its appearance.
+pub service Look {
+    fn os_dark() -> bool;
+    fn os_reduce_motion() -> bool;
+}
+
+pub layer Look.Live: Look needs { Bando } {
+    fn os_dark() -> bool { Bando.os_dark() == 1 }
+    fn os_reduce_motion() -> bool { Bando.os_reduce_motion() == 1 }
+}
+
+/// A system in light mode, with full animations.
+pub layer Look.LightOs: Look {
+    fn os_dark() -> bool { false }
+    fn os_reduce_motion() -> bool { false }
+}
+
+/// A system in dark mode that asks for fewer animations.
+pub layer Look.DarkOs: Look {
+    fn os_dark() -> bool { true }
+    fn os_reduce_motion() -> bool { true }
+}
+
+/// Whether a theme choice ends up dark, given what the system says.
+pub fn is_dark(mode: u64, os_dark: bool) -> bool {
+    if mode == THEME_AUTO { os_dark } else { mode == THEME_DARK }
+}
+
+/// The choice with the theme set; anything out of range falls back to light.
+pub fn set_theme(p: Prefs, mode: u64) -> Prefs {
+    Prefs { theme: if mode < THEME_NAMES.len() { mode } else { THEME_LIGHT }, ..p }
+}
+
+/// The theme the student sees now: palette, contrast and text size together.
+pub fn get_effective_theme(p: Prefs) -> Pal needs { Look } {
+    pal_for(is_dark(p.theme, Look.os_dark()), p.high_contrast, p.text_pct)
+}
+
+/// Alt+T: the opposite of what is on screen, as a fixed choice (automatic stops following the
+/// system, because the student just asked for the other one).
+pub fn toggle_theme(p: Prefs) -> Prefs needs { Look } {
+    set_theme(p, if is_dark(p.theme, Look.os_dark()) { THEME_LIGHT } else { THEME_DARK })
+}
+
+/// Whether animations are reduced, given the choice and what the system says.
+pub fn reduces_motion(mode: u64, os_reduce: bool) -> bool {
+    if mode == MOTION_AUTO { os_reduce } else { mode == MOTION_REDUCED }
+}
+
+test "the theme follows the choice, and the system in automatic" {
+    provide { Look.DarkOs } {
+        let p = set_theme(Prefs {}, THEME_LIGHT)
+        assert !get_effective_theme(p).dark
+        assert get_effective_theme(set_theme(p, THEME_DARK)).dark
+        assert get_effective_theme(set_theme(p, THEME_AUTO)).dark
+        assert set_theme(p, 9).theme == THEME_LIGHT
+    }
+    provide { Look.LightOs } {
+        assert !get_effective_theme(set_theme(Prefs {}, THEME_AUTO)).dark
+    }
+}
+
+test "Alt+T flips what is on screen" {
+    provide { Look.DarkOs } {
+        let p = toggle_theme(set_theme(Prefs {}, THEME_AUTO))
+        assert p.theme == THEME_LIGHT
+        assert toggle_theme(p).theme == THEME_DARK
+    }
+}
+
+test "high contrast and the text size reach the palette" {
+    provide { Look.LightOs } {
+        let t = get_effective_theme(Prefs { high_contrast: true, text_pct: 150 })
+        assert t.high && !t.dark
+        assert t.fs == 1.5
+        assert t.text == 0x000000
+    }
+}
+
+test "animations follow the choice, and the system when asked" {
+    assert reduces_motion(MOTION_AUTO, true)
+    assert !reduces_motion(MOTION_AUTO, false)
+    assert reduces_motion(MOTION_REDUCED, false)
+    assert !reduces_motion(MOTION_FULL, true)
+}
+
+test "the look survives a save and a load" {
+    provide { std.sys.MemFs } {
+        let p = Prefs { theme: THEME_AUTO, text_pct: 125, high_contrast: true, motion: MOTION_REDUCED }
+        assert save_prefs_to("/cfg/BandoneonStudio", p)
+        let back = load_prefs_from("/cfg/BandoneonStudio")
+        assert back.theme == THEME_AUTO
+        assert back.text_pct == 125
+        assert back.high_contrast
+        assert back.motion == MOTION_REDUCED
+    }
+}

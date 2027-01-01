@@ -16,6 +16,8 @@ const EX_QUIZ: u64 = 4
 const BTN: f32 = 44.0
 const TICK: std.time.Duration = std.time.Duration { ns: 16000000 }
 const MIC_POLL: std.time.Duration = std.time.Duration { ns: 60000000 }
+// How often the app asks the system whether it turned dark or asked for fewer animations.
+const LOOK_POLL: std.time.Duration = std.time.Duration { ns: 2000000000 }
 
 /// Sound, clock, file dialog and microphone, in audio_win.c.
 extern service Bando {
@@ -38,6 +40,8 @@ extern service Bando {
     fn eng_render(page: i32, width: i32) -> i32 = "bando_eng_render"
     fn eng_pixels(mut out: [u8]) -> i32 = "bando_eng_pixels"
     fn eng_boxes(mut out: [f32]) -> i32 = "bando_eng_boxes"
+    fn os_dark() -> i32 = "bando_os_dark"
+    fn os_reduce_motion() -> i32 = "bando_os_reduce_motion"
 }
 
 @derive(Copy, Eq)
@@ -99,6 +103,15 @@ pub enum Msg {
     PcHand
     System(u64)
     ScaleFamily(u64)
+    // Appearance (theme.blood, tokens.blood).
+    Look
+    Theme(u64)
+    ToggleTheme
+    TextSize(bool)
+    TextReset
+    HighContrast
+    Motion(u64)
+    LookPoll
 }
 
 pub struct State {
@@ -188,46 +201,26 @@ pub struct State {
     quiz_streak: u64 = 0
     seed: u64 = 7
     prefs_failed: bool = false
+    // The theme on screen (tokens.blood), and what the system said last time it was asked.
+    pal: Pal = pal_light()
+    look_open: bool = false
+    os_dark: bool = false
+    os_reduce: bool = false
 }
 
 // ---- Colours (the "Hum" direction: cream paper, blue-black ink, pear for action, blue for
 // opening, coral for closing, mint for what went right). -----------------------------------
 
-fn c(r: u8, g: u8, b: u8) -> ui.Color {
-    ui.Color.srgb(r, g, b, 1.0)
+fn col(rgb: u32) -> ui.Color {
+    ui.Color.from_rgb(rgb, 1.0)
 }
 
-fn paper() -> ui.Color { c(247u8, 245u8, 236u8) }
-fn paper2() -> ui.Color { c(240u8, 237u8, 224u8) }
-fn paper3() -> ui.Color { c(230u8, 225u8, 209u8) }
-fn card_bg() -> ui.Color { c(252u8, 251u8, 246u8) }
-fn ink() -> ui.Color { c(18u8, 22u8, 28u8) }
-fn ink2() -> ui.Color { c(39u8, 44u8, 50u8) }
-fn muted() -> ui.Color { c(86u8, 91u8, 99u8) }
-fn rule_c() -> ui.Color { c(215u8, 212u8, 201u8) }
-fn pear() -> ui.Color { c(247u8, 210u8, 26u8) }
-fn pear_deep() -> ui.Color { c(201u8, 160u8, 0u8) }
-fn open_c() -> ui.Color { c(0u8, 100u8, 190u8) }
-fn close_c() -> ui.Color { c(211u8, 58u8, 60u8) }
-fn mint() -> ui.Color { c(112u8, 224u8, 147u8) }
-fn mint_deep() -> ui.Color { c(0u8, 113u8, 62u8) }
-fn edge() -> ui.Color { c(210u8, 198u8, 170u8) }
-
-/// The octave colours of the keyboard charts students learn from: violet 2, orange 3,
-/// green 4, pink 5, blue 6 (softened for the paper).
 fn octave_color(o: u64) -> ui.Color {
-    match o {
-        2 => c(196u8, 184u8, 240u8)
-        3 => c(250u8, 196u8, 160u8)
-        4 => c(166u8, 232u8, 214u8)
-        5 => c(244u8, 190u8, 228u8)
-        6 => c(170u8, 206u8, 244u8)
-        _ => c(236u8, 232u8, 220u8)
-    }
+    col(octave_rgb(o))
 }
 
-fn dir_color(d: u64) -> ui.Color {
-    if d == DIR_CLOSE { close_c() } else { open_c() }
+fn dir_color(p: Pal, d: u64) -> ui.Color {
+    col(if d == DIR_CLOSE { p.close } else { p.open })
 }
 
 fn dir_word(d: u64) -> str {
@@ -374,11 +367,11 @@ fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
 
 /// A small bandoneon, like the app's logo: two ink end boxes with their buttons (blue for
 /// opening, coral for closing) and the bellows folds in between.
-fn paint_bando_icon(mut cv: ui.canvas.Ctx, w: f32, h: f32) {
+fn paint_bando_icon(mut cv: ui.canvas.Ctx, w: f32, h: f32, p: Pal) {
     let bw = w * 0.2
-    cv.line(ui.canvas.Pt.new(bw * 0.5 + 1.0, h * 0.5 - h * 0.12), ui.canvas.Pt.new(bw * 0.5 + 1.0, h * 0.5 + h * 0.12), ui.canvas.StrokeStyle { width: bw, ink: ink() })
-    cv.line(ui.canvas.Pt.new(w - bw * 0.5 - 1.0, h * 0.5 - h * 0.12), ui.canvas.Pt.new(w - bw * 0.5 - 1.0, h * 0.5 + h * 0.12), ui.canvas.StrokeStyle { width: bw, ink: ink() })
-    let pen = ui.canvas.StrokeStyle { width: 1.6, ink: ink() }
+    cv.line(ui.canvas.Pt.new(bw * 0.5 + 1.0, h * 0.5 - h * 0.12), ui.canvas.Pt.new(bw * 0.5 + 1.0, h * 0.5 + h * 0.12), ui.canvas.StrokeStyle { width: bw, ink: col(p.text) })
+    cv.line(ui.canvas.Pt.new(w - bw * 0.5 - 1.0, h * 0.5 - h * 0.12), ui.canvas.Pt.new(w - bw * 0.5 - 1.0, h * 0.5 + h * 0.12), ui.canvas.StrokeStyle { width: bw, ink: col(p.text) })
+    let pen = ui.canvas.StrokeStyle { width: 1.6, ink: col(p.text) }
     let x0 = bw + 1.0
     let x1 = w - bw - 1.0
     let top = h * 0.2
@@ -395,14 +388,14 @@ fn paint_bando_icon(mut cv: ui.canvas.Ctx, w: f32, h: f32) {
     }
     for k in 0..2u64 {
         let y = h * (0.38 + 0.24 * k.to_f32())
-        cv.arc(ui.canvas.Pt.new(bw * 0.5 + 1.0, y), 0.8, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 2.4, ink: c(80u8, 160u8, 240u8) })
-        cv.arc(ui.canvas.Pt.new(w - bw * 0.5 - 1.0, y), 0.8, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 2.4, ink: c(240u8, 110u8, 104u8) })
+        cv.arc(ui.canvas.Pt.new(bw * 0.5 + 1.0, y), 0.8, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 2.4, ink: col(p.open_text) })
+        cv.arc(ui.canvas.Pt.new(w - bw * 0.5 - 1.0, y), 0.8, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 2.4, ink: col(p.close_text) })
     }
 }
 
-fn paint_grille(mut c: ui.canvas.Ctx, w: f32, h: f32) {
+fn paint_grille(mut c: ui.canvas.Ctx, w: f32, h: f32, p: Pal) {
     // The fretwork behind the buttons: a few soft arcs, like the instrument's grille.
-    let ink = ui.Color.srgb(120u8, 100u8, 70u8, 0.10)
+    let ink = ui.Color.from_rgb(p.grille, p.grille_alpha)
     for k in 0..6u64 {
         let y = h * 0.18 + k.to_f32() * h * 0.14
         c.quad_bezier(ui.canvas.Pt.new(18.0, y + 30.0), ui.canvas.Pt.new(w * 0.5, y - 40.0), ui.canvas.Pt.new(w - 18.0, y + 30.0), ui.canvas.StrokeStyle { width: 1.5, ink: ink })
@@ -410,8 +403,11 @@ fn paint_grille(mut c: ui.canvas.Ctx, w: f32, h: f32) {
 }
 
 fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
+    // The charts keep their size so both hands fit; the labels grow with the text, up to 125 %.
+    let z = s.pal.keys
     let w = chart_w(s.p.system, hand)
     let h = chart_h(s.p.system, hand)
+    let bsz = BTN
     let states = key_states(s, hand, dir)
     let dim = s.focus != NONE && s.focus != hand
     let quiz_find = s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_kind == 1 && s.quiz_key != NONE
@@ -419,36 +415,41 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
     // The computer keys of this hand, when the computer keyboard plays it.
     let pc_on = s.p.pc_hand == hand + 1
     let pc: Vec<u64> = if pc_on { pc_map(s.p.system, hand) } else { [] }
-    let base = ui.Style { corners: .Circle, font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(ink()), border_w: 1.0, border: .Some(edge()), shadow_blur: 3.0, shadow_dy: 2.0, shadow_alpha: 0.22, animate: true }
-    let small = v.style(ui.Style { font: ui.Font.sized(9.0, ui.FACE_REGULAR), color: .Some(ink2()) })
-    let label_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
-    let label_on = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(c(255u8, 255u8, 255u8)) })
+    let base = ui.Style { corners: .Circle, font: ui.Font.sized(13.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.text)), border_w: s.pal.line, border: .Some(col(s.pal.edge)), shadow_blur: 3.0, shadow_dy: 2.0, shadow_alpha: 0.22, animate: true }
+    let small_fs = 9.0 * z
+    let label_on = v.style(ui.Style { font: ui.Font.sized(13.0 * z, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.on_dir)) })
     v.stack("kb${hand}", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
-        v.canvas_static("grille${hand}", ui.Size { w: w, h: h }) { mut cv => paint_grille(mut cv, w, h) }
+        v.canvas_static("grille${hand}", ui.Size { w: w, h: h }) { mut cv => paint_grille(mut cv, w, h, s.pal) }
         for i in 0..key_count(s.p.system, hand) {
             let k = key_of(s.p.system, hand, i)
             let m = key_note(s.p.system, hand, i, dir)
             let st = states[i]
             // In the "where is it" quiz the buttons are blank until the answer.
             let hide = (quiz_find && st != 3) || (quiz_name && hand == s.p.quiz_hand && s.quiz_result == 0)
-            let fill = if st == 1 {
-                dir_color(dir)
+            let fill_rgb = if st == 1 {
+                if dir == DIR_CLOSE { s.pal.close } else { s.pal.open }
             } else if st == 2 || st == 6 {
-                pear()
+                s.pal.accent
             } else if st == 3 {
-                mint()
+                s.pal.ok_fill
             } else if st == 5 {
-                close_c()
+                s.pal.close
             } else if s.p.colors {
-                octave_color(octave_of(m))
+                octave_rgb(octave_of(m))
             } else {
-                card_bg()
+                s.pal.surface
             }
-            let ring = if st == 4 { dir_color(dir) } else if st == 2 || st == 6 { pear_deep() } else { edge() }
+            let fill = col(fill_rgb)
+            // The label reads on its fill: white on the bellows colours, otherwise whichever
+            // of the two text colours has more contrast (a11y.blood).
+            let ink_rgb = if st == 1 || st == 5 { s.pal.on_dir } else { text_on(s.pal, fill_rgb) }
+            let label_st = v.style(ui.Style { font: ui.Font.sized(13.0 * z, ui.FACE_SEMIBOLD), color: .Some(col(ink_rgb)) })
+            let small = v.style(ui.Style { font: ui.Font.sized(small_fs, ui.FACE_REGULAR), color: .Some(col(ink_rgb)) })
+            let ring = if st == 4 { dir_color(s.pal, dir) } else if st == 2 || st == 6 { col(s.pal.accent_deep) } else { col(s.pal.edge) }
             let bst = v.style(ui.Style {
                 bg: .Some(fill)
-                hover_bg: .Some(fill.mix_srgb(c(255u8, 255u8, 255u8), 0.35))
-                border_w: if st == 4 { 3.0 } else if st == 2 || st == 6 { 3.0 } else { 1.0 }
+                hover_bg: .Some(fill.mix_srgb(col(s.pal.on_dir), 0.35))
+                border_w: if st == 4 { 3.0 } else if st == 2 || st == 6 { 3.0 } else { s.pal.line }
                 border: .Some(ring)
                 scale: if st == 1 || st == 2 || st == 3 || st == 6 { 1.14 } else { 1.0 }
                 opacity: if dim { 0.45 } else { 1.0 }
@@ -458,8 +459,13 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
             })
             let text = if hide { "" } else { key_label(s, hand, i, dir) }
             let pc_label = if pc_on { pc_key_for(pc.view_of(), i) } else { "" }
+            // Right and wrong are never told by colour alone: a mark says it too.
             let second = if hide {
                 ""
+            } else if st == 3 {
+                "✓"
+            } else if st == 5 {
+                "✗"
             } else if !pc_label.is_empty() {
                 "[${pc_label}]"
             } else if s.fingers && c_finger(s.p.system, hand, i, dir) > 0 {
@@ -469,10 +475,10 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
             } else {
                 ""
             }
-            v.col("p${i}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: k.x - BTN * 0.5, top: k.y - BTN * 0.5, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
-                v.col("b", ui.Box { w: .Fixed { pt: BTN }, h: .Fixed { pt: BTN }, align: .Center, justify: .Center, style: bst }) { mut v =>
+            v.col("p${i}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: k.x - bsz * 0.5, top: k.y - bsz * 0.5, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                v.col("b", ui.Box { w: .Fixed { pt: bsz }, h: .Fixed { pt: bsz }, align: .Center, justify: .Center, style: bst }) { mut v =>
                     v.on_click(Msg.Press(hand, i))
-                    v.text("n", t(s.p.lang, text), if st == 1 || st == 5 { label_on } else { label_st })
+                    v.text("n", t(s.p.lang, text), if st == 1 { label_on } else { label_st })
                     if !second.is_empty() {
                         v.text("o", t(s.p.lang, second), small)
                     }
@@ -482,22 +488,121 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
     }
 }
 
+// ---- Top bar ------------------------------------------------------------------------------
+
+fn top_brand(mut v: ui.View<Msg>, s: State, logo: ui.StyleId, logo_mark: ui.StyleId, h2: ui.StyleId, tab_on: ui.StyleId, tab_off: ui.StyleId) {
+    v.col("logo", ui.Box { w: .Fixed { pt: 30.0 }, h: .Fixed { pt: 30.0 }, align: .Center, justify: .Center, style: logo }) { mut v =>
+        v.text("m", t(s.p.lang, dir_mark(DIR_OPEN)), logo_mark)
+    }
+    v.col("name", ui.Box { w: .Hug }) { mut v => v.text("t", t(s.p.lang, "Bandoneón Studio"), h2) }
+    v.spacer("g", .Fixed { pt: 12.0 }, .Fixed { pt: 4.0 })
+    let tabs = ["Teclado", "Partitura", "Ejercicios"]
+    for i in 0..3u64 {
+        v.button_styled("tab${i}", t(s.p.lang, tabs[i].clone()), if s.p.tab == i { tab_on } else { tab_off }, Msg.Tab(i))
+    }
+}
+
+fn top_settings(mut v: ui.View<Msg>, s: State, quiet: ui.StyleId, on: ui.StyleId, small: ui.StyleId) {
+    v.button_styled("lang", LANG_NAMES[s.p.lang % LANG_NAMES.len()].clone(), quiet, Msg.Lang)
+    if s.sf_ok {
+        v.button_styled("snd", t(s.p.lang, if s.p.sound == 0 { "Sonido grabado" } else { "Sonido sintético" }), quiet, Msg.Sound)
+    }
+    v.button_styled("tune", t(s.p.lang, if s.p.a4 == 1 { "La 442" } else { "La 440" }), quiet, Msg.Tuning)
+    v.button_styled("naming", t(s.p.lang, if s.p.naming == NAMING_SOLFEGE { "Do Re Mi" } else { "C D E" }), quiet, Msg.Naming)
+    v.button_styled("vd", "−", quiet, Msg.VolDown)
+    v.text("vol", tf(s.p.lang, "Volumen {0}", ["${s.p.volume}"]), small)
+    v.button_styled("vu", "+", quiet, Msg.VolUp)
+    v.button_styled("look", t(s.p.lang, "Apariencia"), if s.look_open { on } else { quiet }, Msg.Look)
+    v.button_styled("about", t(s.p.lang, "Acerca de"), if s.about { on } else { quiet }, Msg.About)
+}
+
+// ---- Appearance ---------------------------------------------------------------------------
+
+/// The appearance panel: theme, text size, high contrast and animations. The radio groups and
+/// the switch come from ui.kit, so they carry their role and state for screen readers and work
+/// with Tab, the arrows and Space.
+fn look_panel(mut v: ui.View<Msg>, s: State, card: ui.StyleId, h2: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, btn_quiet: ui.StyleId) {
+    let kit = if s.pal.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light }
+    v.col("look", ui.Box { gap: 12.0, style: card }) { mut v =>
+        v.row("t", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            v.text("n", t(s.p.lang, "Apariencia"), h2)
+            v.space()
+            v.button_styled("x", t(s.p.lang, "Cerrar"), btn_quiet, Msg.Look)
+        }
+        v.row("theme", ui.Box { gap: 12.0 }) { mut v =>
+            row_label(mut v, t(s.p.lang, "Tema"), strong)
+            v.col("c", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                ui.kit.radio_group(mut v, "r", tl(s.p.lang, THEME_NAMES), s.p.theme, kit) { i => Msg.Theme(i) }
+                if s.p.theme == THEME_AUTO {
+                    v.text("now", t(s.p.lang, if s.os_dark { "Ahora oscuro, como el sistema." } else { "Ahora claro, como el sistema." }), small)
+                }
+            }
+        }
+        v.row("size", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            row_label(mut v, t(s.p.lang, "Tamaño del texto"), strong)
+            v.button_styled("dn", "A−", btn_quiet, Msg.TextSize(false))
+            v.text("pct", tf(s.p.lang, "{0} %", ["${s.p.text_pct}"]), strong)
+            v.button_styled("up", "A+", btn_quiet, Msg.TextSize(true))
+            if s.p.text_pct != 100 {
+                v.button_styled("rs", t(s.p.lang, "Tamaño normal"), btn_quiet, Msg.TextReset)
+            }
+        }
+        v.row("hc", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            row_label(mut v, t(s.p.lang, "Contraste"), strong)
+            v.col("swc", ui.Box { w: .Fixed { pt: 240.0 * s.pal.fs } }) { mut v =>
+                ui.kit.switch(mut v, "sw", t(s.p.lang, "Contraste alto"), s.p.high_contrast, Msg.HighContrast, kit)
+            }
+        }
+        v.row("mo", ui.Box { gap: 12.0 }) { mut v =>
+            row_label(mut v, t(s.p.lang, "Animaciones"), strong)
+            v.col("c", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                ui.kit.radio_group(mut v, "r", tl(s.p.lang, MOTION_NAMES), s.p.motion, kit) { i => Msg.Motion(i) }
+                if s.p.motion == MOTION_AUTO {
+                    v.text("now", t(s.p.lang, if s.os_reduce { "Ahora reducidas, como pide el sistema." } else { "Ahora completas, como el sistema." }), small)
+                }
+            }
+        }
+        v.text("k", t(s.p.lang, "Alt+T cambia entre claro y oscuro desde cualquier pantalla. Tab recorre los controles y Espacio los activa."), small)
+    }
+}
+
+/// Reads the system's appearance and rebuilds the palette, before the first frame and
+/// whenever a choice or the system changes.
+fn refresh_look(mut s: State) needs { Look } {
+    s.os_dark = Look.os_dark()
+    s.os_reduce = Look.os_reduce_motion()
+    s.pal = get_effective_theme(s.p)
+}
+
+fn motion_of(s: State) -> ui.MotionPref {
+    if reduces_motion(s.p.motion, s.os_reduce) { ui.MotionPref.Reduced } else { ui.MotionPref.Full }
+}
+
 // ---- The tuner ----------------------------------------------------------------------------
 
 /// The tuner: the note the microphone hears, how many cents it is off the chosen A (440 or
 /// 442), a scale from 50 cents flat to 50 sharp, and the buttons with that note light up.
 fn tuner_card(mut v: ui.View<Msg>, s: State, card: ui.StyleId, h2: ui.StyleId, body: ui.StyleId, small: ui.StyleId, btn_on: ui.StyleId, btn_quiet: ui.StyleId) {
-    let big = v.style(ui.Style { font: ui.Font.sized(34.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
+    let big = v.style(ui.Style { font: ui.Font.sized(34.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.text)) })
     let seg = ui.Style { radius: 3.0 }
-    let seg_off = v.style(ui.Style { bg: .Some(paper3()), ..seg })
-    let seg_mid = v.style(ui.Style { bg: .Some(rule_c()), ..seg })
-    let seg_ok = v.style(ui.Style { bg: .Some(mint()), ..seg })
-    let seg_far = v.style(ui.Style { bg: .Some(pear()), ..seg })
+    let seg_off = v.style(ui.Style { bg: .Some(col(s.pal.sunken)), ..seg })
+    let seg_mid = v.style(ui.Style { bg: .Some(col(s.pal.rule)), ..seg })
+    let seg_ok = v.style(ui.Style { bg: .Some(col(s.pal.ok_fill)), ..seg })
+    let seg_far = v.style(ui.Style { bg: .Some(col(s.pal.accent)), ..seg })
+    // Past 100 % text the microphone button gets its own line, so the card keeps its width.
+    let mic_label = t(s.p.lang, if s.mic_on { "Escuchando mi bandoneón" } else { "Usar el micrófono" })
     v.col("tuner", ui.Box { w: .Fixed { pt: 480.0 }, gap: 12.0, style: card }) { mut v =>
         v.row("h", ui.Box { gap: 12.0, align: .Center }) { mut v =>
             v.text("t", t(s.p.lang, "Afinador"), h2)
-            v.button_styled("mic", t(s.p.lang, if s.mic_on { "Escuchando mi bandoneón" } else { "Usar el micrófono" }), if s.mic_on { btn_on } else { btn_quiet }, Msg.Mic)
+            if s.pal.fs <= 1.0 {
+                v.button_styled("mic", mic_label.clone(), if s.mic_on { btn_on } else { btn_quiet }, Msg.Mic)
+            }
             v.text("a", t(s.p.lang, if s.p.a4 == 1 { "La 442" } else { "La 440" }), small)
+        }
+        if s.pal.fs > 1.0 {
+            v.row("m", ui.Box { w: .Hug }) { mut v =>
+                v.button_styled("mic", mic_label.clone(), if s.mic_on { btn_on } else { btn_quiet }, Msg.Mic)
+            }
         }
         if s.mic_failed {
             v.text("e", t(s.p.lang, "No encontré un micrófono."), body)
@@ -533,39 +638,43 @@ fn tuner_card(mut v: ui.View<Msg>, s: State, card: ui.StyleId, h2: ui.StyleId, b
 // ---- Drawing ----------------------------------------------------------------------------
 
 fn draw(s: State, mut v: ui.View<Msg>) {
-    let app_style = v.style(ui.Style { bg: .Some(paper()) })
-    let bar_style = v.style(ui.Style { bg: .Some(paper2()), pad: ui.Insets.xy(24.0, 10.0) })
+    let app_style = v.style(ui.Style { bg: .Some(col(s.pal.bg)) })
+    let bar_style = v.style(ui.Style { bg: .Some(col(s.pal.bar)), pad: ui.Insets.xy(24.0, 10.0) })
     let page_style = v.style(ui.Style { pad: ui.Insets.xy(24.0, 16.0) })
-    let rule = v.style(ui.Style { bg: .Some(rule_c()) })
-    let card = v.style(ui.Style { bg: .Some(card_bg()), border_w: 1.0, border: .Some(rule_c()), radius: 20.0, pad: ui.Insets.xy(18.0, 14.0), shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: 0.10 })
-    let title = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
-    let h2 = v.style(ui.Style { font: ui.Font.sized(16.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
-    let body = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_REGULAR), color: .Some(ink2()) })
-    let small = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(muted()) })
-    let strong = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), color: .Some(ink()) })
-    let good = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), color: .Some(mint_deep()) })
-    let bad = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), color: .Some(close_c()) })
-    let heart = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), color: .Some(close_c()) })
-    let btn = ui.Style { radius: 14.0, pad: ui.Insets.xy(16.0, 9.0), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), animate: true }
-    let btn_primary = v.style(ui.Style { bg: .Some(pear()), hover_bg: .Some(c(250u8, 222u8, 90u8)), pressed_bg: .Some(pear_deep()), color: .Some(ink()), border_w: 1.0, border: .Some(pear_deep()), shadow_blur: 6.0, shadow_dy: 3.0, shadow_alpha: 0.25, ..btn })
-    let btn_quiet = v.style(ui.Style { bg: .Some(card_bg()), hover_bg: .Some(paper2()), pressed_bg: .Some(paper3()), color: .Some(ink()), border_w: 1.0, border: .Some(edge()), ..btn })
-    let btn_on = v.style(ui.Style { bg: .Some(ink()), hover_bg: .Some(ink2()), color: .Some(paper()), border_w: 1.0, border: .Some(ink()), ..btn })
-    let seg_opt = ui.Style { radius: 11.0, pad: ui.Insets.xy(12.0, 6.0), font: ui.Font.sized(14.0, ui.FACE_REGULAR), animate: true }
+    let rule = v.style(ui.Style { bg: .Some(col(s.pal.rule)) })
+    let card = v.style(ui.Style { bg: .Some(col(s.pal.surface)), border_w: s.pal.line, border: .Some(col(s.pal.rule)), radius: 20.0, pad: ui.Insets.xy(18.0, 14.0), shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: 0.10 })
+    let title = v.style(ui.Style { font: ui.Font.sized(22.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.text)) })
+    let h2 = v.style(ui.Style { font: ui.Font.sized(16.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.text)) })
+    let body = v.style(ui.Style { font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_REGULAR), color: .Some(col(s.pal.text2)) })
+    let small = v.style(ui.Style { font: ui.Font.sized(13.0 * s.pal.fs, ui.FACE_REGULAR), color: .Some(col(s.pal.muted)) })
+    let strong = v.style(ui.Style { font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.text)) })
+    let good = v.style(ui.Style { font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.ok_text)) })
+    let bad = v.style(ui.Style { font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.close_text)) })
+    let heart = v.style(ui.Style { font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.close_text)) })
+    let btn = ui.Style { radius: 14.0, pad: ui.Insets.xy(16.0, 9.0), font: ui.Font.sized(14.0 * s.pal.fs, ui.FACE_SEMIBOLD), animate: true }
+    let btn_primary = v.style(ui.Style { bg: .Some(col(s.pal.accent)), hover_bg: .Some(col(s.pal.accent_hover)), pressed_bg: .Some(col(s.pal.accent_deep)), color: .Some(col(s.pal.on_accent)), border_w: s.pal.line, border: .Some(col(s.pal.accent_deep)), shadow_blur: 6.0, shadow_dy: 3.0, shadow_alpha: 0.25, ..btn })
+    let btn_quiet = v.style(ui.Style { bg: .Some(col(s.pal.surface)), hover_bg: .Some(col(s.pal.bar)), pressed_bg: .Some(col(s.pal.sunken)), color: .Some(col(s.pal.text)), border_w: s.pal.line, border: .Some(col(s.pal.edge)), ..btn })
+    let btn_on = v.style(ui.Style { bg: .Some(col(s.pal.inverse)), hover_bg: .Some(col(s.pal.inverse_hover)), color: .Some(col(s.pal.on_inverse)), border_w: s.pal.line, border: .Some(col(s.pal.inverse)), ..btn })
+    let seg_opt = ui.Style { radius: 11.0, pad: ui.Insets.xy(12.0, 6.0), font: ui.Font.sized(14.0 * s.pal.fs, ui.FACE_REGULAR), animate: true }
     let look = SegLook {
-        track: v.style(ui.Style { bg: .Some(paper2()), border_w: 1.0, border: .Some(rule_c()), radius: 14.0, pad: ui.Insets.xy(3.0, 3.0) })
-        on: v.style(ui.Style { bg: .Some(ink()), hover_bg: .Some(ink2()), color: .Some(paper()), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), ..seg_opt })
-        off: v.style(ui.Style { bg: .Some(paper2()), hover_bg: .Some(paper3()), color: .Some(ink2()), ..seg_opt })
+        track: v.style(ui.Style { bg: .Some(col(s.pal.bar)), border_w: s.pal.line, border: .Some(col(s.pal.rule)), radius: 14.0, pad: ui.Insets.xy(3.0, 3.0) })
+        on: v.style(ui.Style { bg: .Some(col(s.pal.inverse)), hover_bg: .Some(col(s.pal.inverse_hover)), color: .Some(col(s.pal.on_inverse)), font: ui.Font.sized(14.0 * s.pal.fs, ui.FACE_SEMIBOLD), ..seg_opt })
+        off: v.style(ui.Style { bg: .Some(col(s.pal.bar)), hover_bg: .Some(col(s.pal.sunken)), color: .Some(col(s.pal.text2)), ..seg_opt })
     }
     let tab = ui.Style { radius: 12.0, pad: ui.Insets.xy(16.0, 8.0), animate: true }
-    let tab_on = v.style(ui.Style { bg: .Some(ink()), hover_bg: .Some(ink2()), color: .Some(paper()), font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), ..tab })
-    let tab_off = v.style(ui.Style { bg: .Some(paper2()), hover_bg: .Some(paper3()), color: .Some(ink2()), font: ui.Font.sized(15.0, ui.FACE_REGULAR), ..tab })
-    let logo = v.style(ui.Style { corners: .Circle, bg: .Some(pear()), border_w: 2.0, border: .Some(ink()) })
+    let tab_on = v.style(ui.Style { bg: .Some(col(s.pal.inverse)), hover_bg: .Some(col(s.pal.inverse_hover)), color: .Some(col(s.pal.on_inverse)), font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_SEMIBOLD), ..tab })
+    let tab_off = v.style(ui.Style { bg: .Some(col(s.pal.bar)), hover_bg: .Some(col(s.pal.sunken)), color: .Some(col(s.pal.text2)), font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_REGULAR), ..tab })
+    let logo = v.style(ui.Style { corners: .Circle, bg: .Some(col(s.pal.accent)), border_w: 2.0, border: .Some(col(s.pal.text)) })
+    let logo_mark = v.style(ui.Style { font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.on_accent)) })
     let dir = cur_dir(s)
-    let dir_pill = v.style(ui.Style { bg: .Some(dir_color(dir)), color: .Some(c(255u8, 255u8, 255u8)), font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD), radius: 18.0, pad: ui.Insets.xy(22.0, 10.0), hover_bg: .Some(dir_color(dir).mix_srgb(c(255u8, 255u8, 255u8), 0.15)), shadow_blur: 10.0, shadow_dy: 4.0, shadow_alpha: 0.25, animate: true })
-    let swatch = ui.Style { corners: .Circle, border_w: 1.0, border: .Some(edge()) }
+    let dir_pill = v.style(ui.Style { bg: .Some(dir_color(s.pal, dir)), color: .Some(col(s.pal.on_dir)), font: ui.Font.sized(20.0 * s.pal.fs, ui.FACE_SEMIBOLD), radius: 18.0, pad: ui.Insets.xy(22.0, 10.0), hover_bg: .Some(dir_color(s.pal, dir).mix_srgb(col(s.pal.on_dir), 0.15)), shadow_blur: 10.0, shadow_dy: 4.0, shadow_alpha: 0.25, animate: true })
+    let swatch = ui.Style { corners: .Circle, border_w: s.pal.line, border: .Some(col(s.pal.edge)) }
 
     v.col("app", ui.Box { h: .Fill, style: app_style }) { mut v =>
         v.key(.Space, ui.Mods {}, if s.p.tab == TAB_KEYS { Msg.Flip } else { Msg.Play })
+        // Alt+T switches between light and dark, from anywhere.
+        v.key(.Char { ch: 116 }, ui.Mods { opt: true }, Msg.ToggleTheme)
+        v.key(.Char { ch: 84 }, ui.Mods { opt: true, shift: true }, Msg.ToggleTheme)
         if s.p.pc_hand > 0 {
             let pc_hand = s.p.pc_hand - 1
             let pc = pc_map(s.p.system, pc_hand)
@@ -581,32 +690,32 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.key(.Enter, ui.Mods {}, Msg.PcHand)
         }
         // Top bar.
-        v.row("top", ui.Box { align: .Center, gap: 10.0, style: bar_style }) { mut v =>
-            v.col("logo", ui.Box { w: .Fixed { pt: 30.0 }, h: .Fixed { pt: 30.0 }, align: .Center, justify: .Center, style: logo }) { mut v =>
-                v.text("m", t(s.p.lang, dir_mark(DIR_OPEN)), strong)
+        // Top bar: one row at the usual text size, two rows when the text is bigger.
+        let bar_btn = ui.Style { radius: 12.0, pad: ui.Insets.xy(11.0, 8.0), font: ui.Font.sized(14.0 * s.pal.fs, ui.FACE_SEMIBOLD), animate: true }
+        let bar_quiet = v.style(ui.Style { bg: .Some(col(s.pal.surface)), hover_bg: .Some(col(s.pal.bar)), pressed_bg: .Some(col(s.pal.sunken)), color: .Some(col(s.pal.text)), border_w: s.pal.line, border: .Some(col(s.pal.edge)), ..bar_btn })
+        let bar_on = v.style(ui.Style { bg: .Some(col(s.pal.inverse)), hover_bg: .Some(col(s.pal.inverse_hover)), color: .Some(col(s.pal.on_inverse)), border_w: s.pal.line, border: .Some(col(s.pal.inverse)), ..bar_btn })
+        v.key(.F { n: 12 }, ui.Mods {}, Msg.Dropped)
+        if s.pal.fs > 1.0 {
+            v.col("top", ui.Box { gap: 8.0, style: bar_style }) { mut v =>
+                v.row("a", ui.Box { align: .Center, gap: 10.0 }) { mut v => top_brand(mut v, s, logo, logo_mark, h2, tab_on, tab_off) }
+                v.row("b", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+                    v.space()
+                    top_settings(mut v, s, bar_quiet, bar_on, small)
+                }
             }
-            v.text("name", t(s.p.lang, "Bandoneón Studio"), h2)
-            v.spacer("g", .Fixed { pt: 18.0 }, .Fixed { pt: 4.0 })
-            let tabs = ["Teclado", "Partitura", "Ejercicios"]
-            for i in 0..3u64 {
-                v.button_styled("tab${i}", t(s.p.lang, tabs[i].clone()), if s.p.tab == i { tab_on } else { tab_off }, Msg.Tab(i))
+        } else {
+            v.row("top", ui.Box { align: .Center, gap: 8.0, style: bar_style }) { mut v =>
+                top_brand(mut v, s, logo, logo_mark, h2, tab_on, tab_off)
+                v.space()
+                top_settings(mut v, s, bar_quiet, bar_on, small)
             }
-            v.space()
-            v.key(.F { n: 12 }, ui.Mods {}, Msg.Dropped)
-            v.button_styled("lang", LANG_NAMES[s.p.lang % LANG_NAMES.len()].clone(), btn_quiet, Msg.Lang)
-            if s.sf_ok {
-                v.button_styled("snd", t(s.p.lang, if s.p.sound == 0 { "Sonido grabado" } else { "Sonido sintético" }), btn_quiet, Msg.Sound)
-            }
-            v.button_styled("tune", t(s.p.lang, if s.p.a4 == 1 { "La 442" } else { "La 440" }), btn_quiet, Msg.Tuning)
-            v.button_styled("naming", t(s.p.lang, if s.p.naming == NAMING_SOLFEGE { "Do Re Mi" } else { "C D E" }), btn_quiet, Msg.Naming)
-            v.button_styled("vd", "−", btn_quiet, Msg.VolDown)
-            v.text("vol", tf(s.p.lang, "Volumen {0}", ["${s.p.volume}"]), small)
-            v.button_styled("vu", "+", btn_quiet, Msg.VolUp)
-            v.button_styled("about", t(s.p.lang, "Acerca de"), if s.about { btn_on } else { btn_quiet }, Msg.About)
         }
         v.col("rule", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { mut _v => }
         v.scroll("page", ui.Box { h: .Fill, style: page_style }) { mut v =>
         v.col("root", ui.Box { gap: 16.0 }) { mut v =>
+            if s.look_open {
+                look_panel(mut v, s, card, h2, body, small, strong, btn_quiet)
+            }
             if s.about {
                 v.col("about", ui.Box { gap: 8.0, style: card }) { mut v =>
                     v.row("t", ui.Box { gap: 12.0, align: .Center }) { mut v =>
@@ -619,7 +728,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         v.text("a", t(s.p.lang, "Hecho con"), strong)
                         v.text("h", "♥", heart)
                         v.text("b", t(s.p.lang, "y un bandoneón"), strong)
-                        v.canvas_static("signicon", ui.Size { w: 34.0, h: 22.0 }) { mut c => paint_bando_icon(mut c, 34.0, 22.0) }
+                        v.canvas_static("signicon", ui.Size { w: 34.0, h: 22.0 }) { mut c => paint_bando_icon(mut c, 34.0, 22.0, s.pal) }
                         v.text("c", t(s.p.lang, "por Lucio Gutierrez @luciopabloguti y Diego Douineau @diego.doui"), strong)
                     }
                     v.text("legal", t(s.p.lang, "Software educativo y gratuito, sin garantía de ningún tipo (licencia MIT). No junta datos ni se conecta a internet: el micrófono se analiza en memoria y no se graba. Créditos, licencias y aviso legal en LEGAL.md, PRIVACY.md y THIRD-PARTY-NOTICES.md."), small)
@@ -706,8 +815,10 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                     }
                     v.text("tip", t(s.p.lang, "Consejo: los botones que no muestran una segunda nota suenan igual en los dos sentidos."), small)
                 }
-                tuner_card(mut v, s, card, h2, body, small, btn_on, btn_quiet)
+                if s.pal.fs <= 1.1 { tuner_card(mut v, s, card, h2, body, small, btn_on, btn_quiet) }
                 }
+                // With bigger text the tuner goes under the keyboard options, so neither is cut.
+                if s.pal.fs > 1.1 { tuner_card(mut v, s, card, h2, body, small, btn_on, btn_quiet) }
             } else {
                 v.col("player", ui.Box { gap: 12.0, style: card }) { mut v =>
                     if s.p.tab == TAB_SCORE {
@@ -868,8 +979,8 @@ fn progress_row(mut v: ui.View<Msg>, s: State, small: ui.StyleId, strong: ui.Sty
     let today = s.today
     let q = log_practice(s.p, today, 0)
     let streak = shown_streak(s.p, today)
-    let bar_on = v.style(ui.Style { bg: .Some(mint()), radius: 3.0 })
-    let bar_off = v.style(ui.Style { bg: .Some(paper3()), radius: 3.0 })
+    let bar_on = v.style(ui.Style { bg: .Some(col(s.pal.ok_fill)), radius: 3.0 })
+    let bar_off = v.style(ui.Style { bg: .Some(col(s.pal.sunken)), radius: 3.0 })
     v.row("prog", ui.Box { gap: 18.0, align: .End }) { mut v =>
         v.col("st", ui.Box { gap: 2.0 }) { mut v =>
             v.text("a", if streak == 1 { t(s.p.lang, "1 día seguido") } else { tf(s.p.lang, "{0} días seguidos", ["${streak}"]) }, strong)
@@ -937,13 +1048,13 @@ fn harmony_panel(mut v: ui.View<Msg>, s: State, look: SegLook, btn_quiet: ui.Sty
             // Functions by degree as the source lists them, for major and harmonic minor; the
             // source gives none for natural minor, so it shows no colours.
             let fnc = if s.p.hmode == 1 { 3 } else { FUNCTIONS[d] }
-            let st = v.style(ui.Style { bg: .Some(if fnc == 0 { c(214u8, 240u8, 222u8) } else if fnc == 1 { c(252u8, 240u8, 196u8) } else if fnc == 2 { c(250u8, 214u8, 212u8) } else { paper2() }), hover_bg: .Some(paper3()), color: .Some(ink()), radius: 12.0, pad: ui.Insets.xy(12.0, 8.0), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), border_w: 1.0, border: .Some(edge()), animate: true })
+            let st = v.style(ui.Style { bg: .Some(if fnc == 0 { col(s.pal.tint_t) } else if fnc == 1 { col(s.pal.tint_s) } else if fnc == 2 { col(s.pal.tint_d) } else { col(s.pal.bar) }), hover_bg: .Some(col(s.pal.sunken)), color: .Some(col(s.pal.text)), radius: 12.0, pad: ui.Insets.xy(12.0, 8.0), font: ui.Font.sized(14.0 * s.pal.fs, ui.FACE_SEMIBOLD), border_w: s.pal.line, border: .Some(col(s.pal.edge)), animate: true })
             v.button_styled("d${d}", "${roman}  ${chord_label(s.p.naming, degree_chord(r, s.p.hmode, d))}", st, Msg.HDegree(d))
         }
     }
     v.row("fn", ui.Box { gap: 14.0, align: .Center }) { mut v =>
         for f in 0..3u64 {
-            let chip = v.style(ui.Style { bg: .Some(if f == 0 { c(214u8, 240u8, 222u8) } else if f == 1 { c(252u8, 240u8, 196u8) } else { c(250u8, 214u8, 212u8) }), color: .Some(ink()), radius: 8.0, pad: ui.Insets.xy(8.0, 3.0), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
+            let chip = v.style(ui.Style { bg: .Some(if f == 0 { col(s.pal.tint_t) } else if f == 1 { col(s.pal.tint_s) } else { col(s.pal.tint_d) }), color: .Some(col(s.pal.text)), radius: 8.0, pad: ui.Insets.xy(8.0, 3.0), font: ui.Font.sized(13.0 * s.pal.fs, ui.FACE_REGULAR) })
             v.col("f${f}", ui.Box { w: .Hug, style: chip }) { mut v =>
                 v.text("t", t(s.p.lang, FUNCTION_NAMES[f].clone()), small)
             }
@@ -1014,8 +1125,8 @@ fn engraved_view(mut v: ui.View<Msg>, s: State, small: ui.StyleId) {
     let cur = bar_at(tl, s.pos)
     let m = eng_measure_now(s)
     let k: f32 = 0.5
-    let tint = v.style(ui.Style { bg: .Some(pear().with_alpha(0.12)), radius: 4.0 })
-    let cursor_st = v.style(ui.Style { bg: .Some(pear()), radius: 2.0, opacity: 0.9 })
+    let tint = v.style(ui.Style { bg: .Some(col(s.pal.accent).with_alpha(0.12)), radius: 4.0 })
+    let cursor_st = v.style(ui.Style { bg: .Some(col(s.pal.accent)), radius: 2.0, opacity: 0.9 })
     let paper = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), radius: 10.0 })
     v.col("engpaper", ui.Box { w: .Hug, pad: ui.Insets.xy(0.0, 0.0), style: paper }) { mut v =>
         v.stack("eng", ui.Box { w: .Fixed { pt: s.eng_w }, h: .Fixed { pt: s.eng_h } }) { mut v =>
@@ -1078,18 +1189,18 @@ fn staff_view(mut v: ui.View<Msg>, s: State, small: ui.StyleId) {
     let per = bars_per_page(tl)
     let last = std.num.min(first + per, tl.bars.len())
     let bw = bar_w(tl)
-    let num_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), color: .Some(muted()) })
-    let cursor_st = v.style(ui.Style { bg: .Some(pear()), radius: 2.0, opacity: 0.85 })
+    let num_st = v.style(ui.Style { font: ui.Font.sized(11.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.muted)) })
+    let cursor_st = v.style(ui.Style { bg: .Some(col(s.pal.accent)), radius: 2.0, opacity: 0.85 })
     let lines = ui.Color.srgb(150u8, 140u8, 120u8, 0.75)
     v.stack("staff", ui.Box { w: .Fixed { pt: SYSTEM_W }, h: .Fixed { pt: STAFF_TOTAL_H } }) { mut v =>
         v.row("sys", ui.Box { gap: 0.0, align: .Start }) { mut v =>
-            v.canvas_static("clefs", ui.Size { w: CLEF_W, h: STAFF_TOTAL_H }) { mut c => paint_clefs(mut c, ink(), lines) }
+            v.canvas_static("clefs", ui.Size { w: CLEF_W, h: STAFF_TOTAL_H }) { mut c => paint_clefs(mut c, col(s.pal.text), lines) }
             for b in first..last {
                 let fl = s.flats
                 let tl2 = tl.clone()
                 v.col("m${b}", ui.Box { w: .Fixed { pt: bw }, h: .Fixed { pt: STAFF_TOTAL_H } }) { mut v =>
                     v.on_click(Msg.Seek(b))
-                    v.canvas_static("bar${s.tl_gen}_${b}_${fl}", ui.Size { w: bw, h: STAFF_TOTAL_H }) { mut c => paint_bar(mut c, tl2, b, fl, ink(), lines) }
+                    v.canvas_static("bar${s.tl_gen}_${b}_${fl}", ui.Size { w: bw, h: STAFF_TOTAL_H }) { mut c => paint_bar(mut c, tl2, b, fl, col(s.pal.text), lines) }
                 }
             }
         }
@@ -1115,7 +1226,7 @@ fn staff_view(mut v: ui.View<Msg>, s: State, small: ui.StyleId) {
 }
 
 fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.StyleId, btn_quiet: ui.StyleId, btn_on: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, good: ui.StyleId) {
-    let cell = ui.Style { radius: 8.0, pad: ui.Insets.xy(6.0, 4.0), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), animate: true }
+    let cell = ui.Style { radius: 8.0, pad: ui.Insets.xy(6.0, 4.0), font: ui.Font.sized(12.0 * s.pal.fs, ui.FACE_SEMIBOLD), animate: true }
     let cur_bar = bar_at(s.tl, s.pos)
     v.row("play", ui.Box { gap: 10.0, align: .Center }) { mut v =>
         v.button_styled("p", t(s.p.lang, if s.playing { "Pausa" } else { "Tocar" }), btn_primary, Msg.Play)
@@ -1155,8 +1266,8 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
                 let d = if b < s.dirs.len() { s.dirs[b] } else { DIR_OPEN }
                 let now = b == cur_bar
                 let in_loop = s.loop_on && b >= s.loop_a && b <= s.loop_b
-                let num_st = v.style(ui.Style { bg: .Some(if now { pear() } else if in_loop { paper3() } else { paper2() }), hover_bg: .Some(paper3()), color: .Some(ink()), ..cell })
-                let dir_st = v.style(ui.Style { bg: .Some(dir_color(d)), hover_bg: .Some(dir_color(d).mix_srgb(c(255u8, 255u8, 255u8), 0.2)), color: .Some(c(255u8, 255u8, 255u8)), ..cell })
+                let num_st = v.style(ui.Style { bg: .Some(if now { col(s.pal.accent) } else if in_loop { col(s.pal.sunken) } else { col(s.pal.bar) }), hover_bg: .Some(col(s.pal.sunken)), color: .Some(col(if now { s.pal.on_accent } else { s.pal.text })), ..cell })
+                let dir_st = v.style(ui.Style { bg: .Some(dir_color(s.pal, d)), hover_bg: .Some(dir_color(s.pal, d).mix_srgb(col(s.pal.on_dir), 0.2)), color: .Some(col(s.pal.on_dir)), ..cell })
                 v.col("b${b}", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
                     let label = if b < s.bar_names.len() { s.bar_names[b].clone() } else { "${b + 1}" }
                     v.button_styled("n", t(s.p.lang, label), num_st, Msg.Seek(b))
@@ -1669,7 +1780,7 @@ fn store(p: Prefs) -> bool needs { std.sys.Env, std.sys.Fs } {
     save_prefs_to(dir, p)
 }
 
-fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { Bando, std.sys.Env, std.sys.Fs } {
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { Bando, Look, std.sys.Env, std.sys.Fs } {
     let before = s.p
     match msg {
         .Tab(i) => {
@@ -1932,6 +2043,17 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
             let _ = Bando.volume(s.p.volume.to_i32())
         }
         .About => s.about = !s.about
+        .Look => s.look_open = !s.look_open
+        .Theme(i) => s.p = set_theme(s.p, i)
+        .ToggleTheme => s.p = toggle_theme(s.p)
+        .TextSize(up) => s.p.text_pct = text_step(s.p.text_pct, up)
+        .TextReset => s.p.text_pct = 100
+        .HighContrast => s.p.high_contrast = !s.p.high_contrast
+        .Motion(i) => s.p.motion = i % MOTION_NAMES.len()
+        .LookPoll => {
+            refresh_look(mut s)
+            cmds.after(LOOK_POLL, Msg.LookPoll)
+        }
         .Key(i) => {
             s.p.key = i
             load_exercise(mut s)
@@ -2012,6 +2134,8 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
     if s.p != before {
         s.prefs_failed = !store(s.p)
     }
+    // The palette follows the choices at once; the system is asked only on LookPoll.
+    s.pal = pal_for(is_dark(s.p.theme, s.os_dark), s.p.high_contrast, s.p.text_pct)
     cmds
 }
 
@@ -2023,13 +2147,20 @@ fn let_stop(mut s: State) needs { Bando } {
 
 // The event loop of ui.run, written out so that the window is at hand between messages: the
 // engraved score page is a picture, and pictures are uploaded through the window.
-fn run_app(move state: State) -> u8 needs { ui.WindowHost, Bando, std.sys.Env, std.sys.Fs } {
-    let sh = ui.Window.open(1240.0, 900.0, "Bandoneón Studio", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+fn run_app(move state: State) -> u8 needs { ui.WindowHost, Bando, Look, std.sys.Env, std.sys.Fs } {
+    // The theme is known before the window opens, so the first frame already has it.
+    refresh_look(mut state)
+    let sh = ui.Window.open(1240.0, 900.0, "Bandoneón Studio", if state.pal.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light }, ui.SurfaceMode.Standard {})
     if !sh.is_open() { return 2u8 }
     defer sh.close()
     let scene = ui.Scene.new<Msg>(1240.0, 900.0)
     eng_sync(mut state, mut sh)
+    scene.prefer(motion_of(state))
     let (drv, pump) = ui.engine.RunDriver.begin(mut sh, mut scene, 16u64)
+    // Start asking the system about its appearance every two seconds.
+    let first_cmds = ui.dispatch_prepare(mut scene)
+    first_cmds.after(LOOK_POLL, Msg.LookPoll)
+    ui.dispatch_enqueue(mut scene, move first_cmds)
     let done = false
     defer { if !done { drv.abort(mut scene) } }
     loop {
@@ -2045,6 +2176,7 @@ fn run_app(move state: State) -> u8 needs { ui.WindowHost, Bando, std.sys.Env, s
                 let sink = ui.dispatch_prepare(mut scene)
                 let sink2 = on(mut state, move msg, move sink)
                 ui.dispatch_enqueue(mut scene, move sink2)
+                scene.prefer(motion_of(state))
                 eng_sync(mut state, mut sh)
                 pump = drv.after_on(mut scene)
             }
@@ -2066,7 +2198,7 @@ pub fn main() -> u8 {
         }
         let first = State { p: p, recent: move recent, seed: (std.time.wall_ns() % 2147483647).to_u64() + 7 }
         provide { ui.WindowHost } {
-            provide { Bando } {
+            provide { Bando, Look.Live } {
                 let _ = Bando.volume(first.p.volume.to_i32())
                 let _ = Bando.tuning(if first.p.a4 == 1 { 4420 } else { 4400 })
                 first.sf_ok = Bando.sound(if first.p.sound == 0 { 1 } else { 0 }) == 1

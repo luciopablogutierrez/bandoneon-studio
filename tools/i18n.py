@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSV = os.path.join(ROOT, 'i18n', 'strings.tsv')
 LANGS = ['es', 'en', 'fr', 'de', 'zh', 'ja']
 LIT = re.compile(r'"((?:[^"\\]|\\.)*)"')
-CONSTS = ['LABEL_NAMES', 'SYSTEM_NAMES', 'SCALE_FAMILIES', 'PRACTICE_NAMES', 'SCALE_KINDS', 'BELLOWS_CHOICES', 'ACCOMP_NAMES',
+CONSTS = ['LABEL_NAMES', 'THEME_NAMES', 'MOTION_NAMES', 'SYSTEM_NAMES', 'SCALE_FAMILIES', 'PRACTICE_NAMES', 'SCALE_KINDS', 'BELLOWS_CHOICES', 'ACCOMP_NAMES',
           'QUIZ_KINDS', 'QUIZ_LEVELS', 'HARMONY_MODES', 'FUNCTION_NAMES', 'STUDY_ORDER', 'TIPS']
 
 def read(name):
@@ -44,7 +44,7 @@ def keys():
         for lit in LIT.findall(main[a:b]): add(lit)
     for m in re.finditer(r'let tabs = \[([^\]]*)\]|fn dir_word[^}]*\}[^}]*\}|s\.error = "([^"]*)"', main):
         for lit in LIT.findall(m.group(0)): add(lit)
-    for f in ['lessons.blood', 'exercises.blood', 'harmony.blood', 'prefs.blood', 'layout.blood']:
+    for f in ['lessons.blood', 'exercises.blood', 'harmony.blood', 'prefs.blood', 'layout.blood', 'theme.blood']:
         s = read(f)
         for m in re.finditer(r'\b(title|goal|tip|detail): "((?:[^"\\]|\\.)*)"', s): add(m.group(2))
         for m in re.finditer(r'Cadence \{ name: "((?:[^"\\]|\\.)*)"', s): add(m.group(1))

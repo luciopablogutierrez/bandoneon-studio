@@ -1,4 +1,17 @@
 es	en	fr	de	zh	ja
+Apariencia	Appearance	Apparence	Darstellung	外观	外観
+Cerrar	Close	Fermer	Schließen	关闭	閉じる
+Tema	Theme	Thème	Design	主题	テーマ
+Ahora oscuro, como el sistema.	Dark now, like the system.	Sombre pour l'instant, comme le système.	Jetzt dunkel, wie das System.	现在为深色，与系统一致。	現在はダーク（システムと同じ）。
+Ahora claro, como el sistema.	Light now, like the system.	Clair pour l'instant, comme le système.	Jetzt hell, wie das System.	现在为浅色，与系统一致。	現在はライト（システムと同じ）。
+Tamaño del texto	Text size	Taille du texte	Textgröße	文字大小	文字サイズ
+Tamaño normal	Normal size	Taille normale	Normale Größe	正常大小	標準サイズ
+Contraste	Contrast	Contraste	Kontrast	对比度	コントラスト
+Contraste alto	High contrast	Contraste élevé	Hoher Kontrast	高对比度	ハイコントラスト
+Animaciones	Animations	Animations	Animationen	动画	アニメーション
+Ahora reducidas, como pide el sistema.	Reduced now, as the system asks.	Réduites pour l'instant, comme le demande le système.	Jetzt reduziert, wie vom System gewünscht.	现在已减少，按系统要求。	現在は控えめ（システムの設定どおり）。
+Ahora completas, como el sistema.	Full now, like the system.	Complètes pour l'instant, comme le système.	Jetzt vollständig, wie das System.	现在为完整动画，与系统一致。	現在はすべて表示（システムと同じ）。
+Alt+T cambia entre claro y oscuro desde cualquier pantalla. Tab recorre los controles y Espacio los activa.	Alt+T switches between light and dark from any screen. Tab moves through the controls and Space activates them.	Alt+T passe du clair au sombre depuis n'importe quel écran. Tab parcourt les commandes et Espace les active.	Alt+T wechselt auf jedem Bildschirm zwischen hell und dunkel. Tab geht durch die Bedienelemente, die Leertaste löst sie aus.	Alt+T 可在任何界面切换浅色和深色。Tab 在控件间移动，空格键激活。	Alt+T でどの画面からでもライトとダークを切り替えられます。Tab でコントロールを移動し、スペースで実行します。
 Afinador	Tuner	Accordeur	Stimmgerät	调音器	チューナー
 Escuchando mi bandoneón	Listening to my bandoneon	J'écoute mon bandonéon	Ich höre mein Bandoneon	正在听我的班多钮手风琴	自分のバンドネオンを聴いています
 Usar el micrófono	Use the microphone	Utiliser le micro	Mikrofon verwenden	使用麦克风	マイクを使う
@@ -19,7 +32,6 @@ Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi
 Volumen {0}	Volume {0}	Volume {0}	Lautstärke {0}	音量 {0}	音量 {0}
 Acerca de	About	À propos	Über	关于	このアプリについて
 Bandoneón Studio {0}	Bandoneón Studio {0}	Bandoneón Studio {0}	Bandoneón Studio {0}	Bandoneón Studio {0}	Bandoneón Studio {0}
-Cerrar	Close	Fermer	Schließen	关闭	閉じる
 Para aprender el bandoneón de 142 voces: los dos teclados abriendo y cerrando, partituras MusicXML que te muestran qué botón apretar y ejercicios guiados.	For learning the 142-voice bandoneon: both keyboards opening and closing, MusicXML scores that show you which button to press, and guided exercises.	Pour apprendre le bandonéon de 142 voix : les deux claviers en ouvrant et en fermant, des partitions MusicXML qui te montrent quel bouton presser et des exercices guidés.	Zum Lernen des 142-tönigen Bandoneons: beide Manuale auf Zug und auf Druck, MusicXML-Noten, die dir zeigen, welchen Knopf du drücken musst, und geführte Übungen.	学习142音班多钮手风琴：拉开与合上时的两个键盘、标出该按哪个键的 MusicXML 乐谱，以及引导式练习。	142音のバンドネオンを学ぶために：開きと閉じの両方の鍵盤、どのボタンを押すかを示すMusicXML楽譜、ガイド付きの練習。
 Hecho con	Made with	Fait avec	Gemacht mit	用	制作：
 y un bandoneón	and a bandoneon	et un bandonéon	und einem Bandoneon	和一台班多钮手风琴制作	とバンドネオンで
@@ -302,3 +314,9 @@ Nada, para memorizar	Nothing, to memorize	Rien, pour mémoriser	Nichts, zum Ausw
 Las dos manos	Both hands	Les deux mains	Beide Hände	双手	両手
 142 voces (rioplatense)	142 voices (Río de la Plata)	142 voix (rioplatense)	142 Töne (Rheinische Lage)	142音（拉普拉塔式）	142音（ラ・プラタ式）
 144 voces (Einheitsbandonion)	144 voices (Einheitsbandonion)	144 voix (Einheitsbandonion)	144 Töne (Einheitsbandonion)	144音（Einheitsbandonion）	144音（アインハイツ・バンドネオン）
+Claro	Light	Clair	Hell	浅色	ライト
+Oscuro	Dark	Sombre	Dunkel	深色	ダーク
+Automático	Automatic	Automatique	Automatisch	自动	自動
+Como el sistema	Like the system	Comme le système	Wie das System	跟随系统	システムに合わせる
+Reducidas	Reduced	Réduites	Reduziert	减少	控えめ
+Completas	Full	Complètes	Vollständig	完整	すべて

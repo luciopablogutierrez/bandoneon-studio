@@ -68,6 +68,25 @@ And also: a tip card with practice advice, note names as Do Re Mi or C D E, a re
 <img src="assets/screenshots/acordes.png" alt="Chords: the left hand with the progressions list and the accompaniment selector" width="400">
 </p>
 
+### Appearance and accessibility
+
+**Apariencia** in the top bar holds the theme (**Claro**, **Oscuro** or **Automático**, which follows Windows or macOS), the text size from 75 % to 200 % with **A−** and **A+**, **Contraste alto**, and the animations (as the system asks, reduced or full). **Alt+T** switches between light and dark from any screen. The choices are saved in `prefs.json`, and the theme is applied before the first frame. Every colour comes from a palette of named roles in `tokens.blood`, so no widget paints a fixed colour.
+
+WCAG 2.1 AA checklist. A box is ticked only when a test or a render checks it:
+
+- [x] Normal text is at least 4.5:1 on every background it sits on, in all four palettes (light, dark, and both in high contrast). `a11y.blood` measures each pair with the WCAG relative-luminance formula on every `blood test`.
+- [x] High contrast reaches 7:1 (AAA) for text, and edges and rules are at least 3:1.
+- [x] The octave stickers and the harmony chips keep readable text in the dark theme: the key label picks whichever text colour has more contrast on its fill.
+- [x] State is never told by colour alone. The bellows pill shows ⊓/⊔ and the word, right and wrong buttons show ✓ and ✗, and automatic modes say in words what they follow.
+- [x] Text scales from 0.75 to 2.0. Checked in renders of the Teclado tab at 100, 150 and 200 % (the other tabs only at 100 %): the top bar splits into two rows, the tuner moves below, and the charts keep their size while the note names grow up to 125 %.
+- [x] The theme, the text size, high contrast and the motion choice survive a restart (test with an in-memory file system).
+- [x] Reduced motion: the app reads Windows' *Animation effects* setting, and the choice can be forced either way.
+- [x] The theme and animation choices are `ui.kit` radio groups and high contrast is a `ui.kit` switch, so they carry their role and checked state for assistive technology.
+- [ ] Keyboard focus: pkg/ui draws the focus state itself (a pressed fill on the focused control). Its outline width cannot be set from the app, so a 3 px outline is not guaranteed.
+- [ ] The `ui.kit` radio groups and switch keep their own font size and accent colour, so they do not follow the text size.
+- [ ] Not yet tried with a screen reader (NVDA, Narrator, VoiceOver), nor with real key presses for Alt+T.
+- [ ] The macOS side (dark mode and *Reduce motion* through CFPreferences) is written but not yet run on a Mac.
+
 ## Example scores
 
 - `ejemplos/estrellita.musicxml`: a two-staff arrangement of the traditional tune.
@@ -109,6 +128,7 @@ For the engraved score, also run `powershell -ExecutionPolicy Bypass -File tools
 | `i18n.blood`, `i18n_data.blood` | The six languages: `t`, `tf` and `tl` look each Spanish text up in the catalog. `i18n_data.blood` is generated: edit `i18n/strings.tsv` and run `python tools/i18n.py build` (`extract` adds new texts from the code first). |
 | `bando_core.h`, `audio_win.c`, `audio_mac.c` | Native code through ffi: the shared synth, SoundFont player, click and engraver loader, plus the Windows and macOS sound devices, microphone, clock and Open dialog. |
 | `engrave.blood`, `score_engine/bandoscore.cpp` | The engraved score: Verovio lays out the pages, lunasvg turns them into pixels, and the app tracks which page and bar to show. `tools/build_score_engine.ps1` builds `bandoscore.dll` and `verovio.dll`. |
+| `tokens.blood`, `theme.blood`, `a11y.blood` | Appearance: the four palettes of named colour roles and the text sizes; light, dark and automatic themes with the `Look` service that asks the system (mocked in tests); the WCAG contrast check and the tests that measure every palette. |
 | `main.blood` | The interface. |
 
 ## Credits
