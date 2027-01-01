@@ -1,11 +1,11 @@
 Package {
     name: "bando"
-    version: "1.3.0"
+    version: "1.4.0"
     entry: "bando.main"
     deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.tokens", source: .Blood }]
     ffi: Ffi {
         symbols: ["bando_*"]
-        macos: Link { c_sources: ["audio_mac.c"], frameworks: ["AudioToolbox", "CoreAudio", "CoreFoundation"] }
+        macos: Link { c_sources: ["audio_mac.c"], frameworks: ["AudioToolbox", "CoreAudio", "CoreFoundation", "CoreMIDI"] }
         windows: Link { c_sources: ["audio_win.c"], libs: ["winmm", "user32", "gdi32", "comdlg32", "shell32", "advapi32"] }
     }
 }

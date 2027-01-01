@@ -345,3 +345,74 @@ __attribute__((constructor)) static void icon_start(void) {
     HANDLE t = CreateThread(NULL, 0, icon_thread, NULL, 0, NULL);
     if (t) CloseHandle(t);
 }
+
+/* ---- MIDI input ------------------------------------------------------------------------
+ * A MIDI keyboard or a MIDI bandoneon plays the buttons. winmm calls midi_cb on its own
+ * thread; the callback only stores note events in a single-producer ring, and the app reads
+ * them with bando_midi_read. Each event is packed as note | velocity << 8 | on << 16. */
+#define MIDI_RING 256
+static HMIDIIN midi_in = NULL;
+static volatile LONG midi_head = 0, midi_tail = 0;
+static uint32_t midi_buf[MIDI_RING];
+
+static void CALLBACK midi_cb(HMIDIIN h, UINT msg, DWORD_PTR inst, DWORD_PTR p1, DWORD_PTR p2) {
+    (void)h; (void)inst; (void)p2;
+    if (msg != MIM_DATA) return;
+    uint32_t d = (uint32_t)p1;
+    uint32_t st = d & 0xF0, note = (d >> 8) & 0x7F, vel = (d >> 16) & 0x7F;
+    uint32_t on;
+    if (st == 0x90 && vel > 0) on = 1;
+    else if (st == 0x80 || st == 0x90) on = 0;
+    else return;
+    LONG head = midi_head, next = (head + 1) % MIDI_RING;
+    if (next == midi_tail) return; /* full: drop the event */
+    midi_buf[head] = note | (vel << 8) | (on << 16);
+    MemoryBarrier();
+    midi_head = next;
+}
+
+/* How many MIDI inputs Windows sees. */
+int32_t bando_midi_count(void) {
+    return (int32_t)midiInGetNumDevs();
+}
+
+/* The name of MIDI input i as UTF-8 in out; returns its length, 0 if there is none. */
+int bando_midi_name(int32_t i, uint8_t *out, size_t n) {
+    MIDIINCAPSW caps;
+    if (n == 0 || midiInGetDevCapsW((UINT)i, &caps, sizeof caps) != MMSYSERR_NOERROR) return 0;
+    int len = WideCharToMultiByte(CP_UTF8, 0, caps.szPname, -1, (char *)out, (int)n, NULL, NULL);
+    return len > 0 ? len - 1 : 0;
+}
+
+int32_t bando_midi_close(void) {
+    if (midi_in) {
+        midiInStop(midi_in);
+        midiInReset(midi_in);
+        midiInClose(midi_in);
+        midi_in = NULL;
+    }
+    return 1;
+}
+
+/* Opens MIDI input i and starts listening; 1 when it worked. */
+int32_t bando_midi_open(int32_t i) {
+    bando_midi_close();
+    midi_head = midi_tail = 0;
+    if (midiInOpen(&midi_in, (UINT)i, (DWORD_PTR)midi_cb, 0, CALLBACK_FUNCTION) != MMSYSERR_NOERROR) {
+        midi_in = NULL;
+        return 0;
+    }
+    midiInStart(midi_in);
+    return 1;
+}
+
+/* Moves the waiting note events into out; returns how many. */
+int bando_midi_read(int32_t *out, size_t n) {
+    int k = 0;
+    while ((size_t)k < n && midi_tail != midi_head) {
+        MemoryBarrier();
+        out[k++] = (int32_t)midi_buf[midi_tail];
+        midi_tail = (midi_tail + 1) % MIDI_RING;
+    }
+    return k;
+}

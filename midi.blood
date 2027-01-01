@@ -1,0 +1,63 @@
+namespace bando
+
+// ---- MIDI input ---------------------------------------------------------------------------
+// A MIDI keyboard or a MIDI bandoneon plays the app's buttons. The native side (audio_win.c,
+// audio_mac.c) packs each note event as note | velocity << 8 | on << 16; this file reads them
+// back and picks the button that gives the note.
+
+pub struct MidiEv {
+    note: u64
+    vel: u64
+    on: bool
+}
+
+/// One packed event from bando_midi_read.
+pub fn midi_decode(ev: i32) -> MidiEv {
+    let x = ev.to_u64()
+    MidiEv { note: x % 128, vel: (x / 256) % 128, on: (x / 65536) % 2 == 1 }
+}
+
+/// The gain for a note struck with velocity vel: base at full strength, 40 % of it at the
+/// softest, so a soft touch is heard softer but never lost.
+pub fn midi_gain(base: i32, vel: u64) -> i32 {
+    let v = std.num.min(vel, 127)
+    (base.to_u64() * (40 + 60 * v / 127) / 100).to_i32()
+}
+
+/// The button for a MIDI note: notes from middle C up go first to the right hand, lower ones
+/// to the left; the current bellows direction first, then the other one. Returns
+/// hand * 1000 + button and the direction, or NONE.
+pub fn midi_button(sys: u64, dir: u64, midi: u64) -> (u64, u64) {
+    let hand = if midi >= 60 { HAND_RIGHT } else { HAND_LEFT }
+    let k = find_any(sys, hand, dir, midi)
+    if k != NONE {
+        return (k, dir)
+    }
+    let j = find_any(sys, hand, 1 - dir, midi)
+    if j != NONE { (j, 1 - dir) } else { (NONE, dir) }
+}
+
+test "midi events unpack" {
+    let a = midi_decode(60 + 100 * 256 + 65536)
+    assert a.note == 60 && a.vel == 100 && a.on
+    let b = midi_decode(64 + 0 * 256)
+    assert b.note == 64 && !b.on
+}
+
+test "velocity scales the gain" {
+    assert midi_gain(85, 127) == 85
+    assert midi_gain(85, 0) == 34
+    assert midi_gain(85, 64) < 85 && midi_gain(85, 64) > 34
+}
+
+test "a midi note finds a button that gives it" {
+    for m in 45..90 {
+        let (k, d) = midi_button(0, DIR_OPEN, m)
+        if k != NONE {
+            assert key_note(0, k / 1000, k % 1000, d) == m
+        }
+    }
+    // Middle C is on the right hand.
+    let (c, _) = midi_button(0, DIR_OPEN, 60)
+    assert c != NONE && c / 1000 == HAND_RIGHT
+}

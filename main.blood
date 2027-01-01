@@ -1,7 +1,7 @@
 namespace bando
 
 /// The version shown in About; keep it equal to package.blood's and to the release tag.
-const APP_VERSION: str = "1.3.0"
+const APP_VERSION: str = "1.4.0"
 
 const TAB_KEYS: u64 = 0
 const TAB_SCORE: u64 = 1
@@ -18,6 +18,8 @@ const TICK: std.time.Duration = std.time.Duration { ns: 16000000 }
 const MIC_POLL: std.time.Duration = std.time.Duration { ns: 60000000 }
 // How often the app asks the system whether it turned dark or asked for fewer animations.
 const LOOK_POLL: std.time.Duration = std.time.Duration { ns: 2000000000 }
+// How often the app empties the MIDI queue: short enough that a key sounds at once.
+const MIDI_POLL: std.time.Duration = std.time.Duration { ns: 10000000 }
 
 /// Sound, clock, file dialog and microphone, in audio_win.c.
 extern service Bando {
@@ -42,6 +44,11 @@ extern service Bando {
     fn eng_boxes(mut out: [f32]) -> i32 = "bando_eng_boxes"
     fn os_dark() -> i32 = "bando_os_dark"
     fn os_reduce_motion() -> i32 = "bando_os_reduce_motion"
+    fn midi_count() -> i32 = "bando_midi_count"
+    fn midi_name(i: i32, mut out: [u8]) -> i32 = "bando_midi_name"
+    fn midi_open(i: i32) -> i32 = "bando_midi_open"
+    fn midi_close() -> i32 = "bando_midi_close"
+    fn midi_read(mut out: [i32]) -> i32 = "bando_midi_read"
 }
 
 @derive(Copy, Eq)
@@ -112,6 +119,9 @@ pub enum Msg {
     HighContrast
     Motion(u64)
     LookPoll
+    MidiDevice
+    MidiScan
+    MidiPoll(u64)
     // The note map (map.blood).
     MapMode(u64)
     MapSide(u64)
@@ -204,6 +214,11 @@ pub struct State {
     quiz_key: u64 = NONE
     quiz_dir: u64 = DIR_OPEN
     quiz_midi: u64 = 0
+    // The MIDI input in use (NONE = off), the names last found and the poll generation.
+    midi_dev: u64 = 999
+    midi_names: Vec<str> = []
+    midi_scanned: bool = false
+    midi_gen: u64 = 0
     quiz_result: u64 = 0
     quiz_ok: u64 = 0
     quiz_total: u64 = 0
@@ -262,12 +277,23 @@ fn segs(mut v: ui.View<Msg>, key: str, labels: [str], choice: u64, look: SegLook
     v.row(key, ui.Box { w: .Hug, gap: 2.0, align: .Center, style: look.track }) { mut v =>
         for i in 0..labels.len() {
             v.button_styled("o${i}", labels[i].clone(), if i == choice { look.on } else { look.off }, pick(i))
+            v.describe_radio(i == choice)
         }
     }
 }
 
 fn row_label(mut v: ui.View<Msg>, text: str, st: ui.StyleId) {
     v.col("l", ui.Box { w: .Fixed { pt: 120.0 } }) { mut v => v.text("t", text, st) }
+}
+
+fn row_label_w(mut v: ui.View<Msg>, text: str, st: ui.StyleId, w: f32) {
+    v.col("l", ui.Box { w: .Fixed { pt: w } }) { mut v => v.text("t", text, st) }
+}
+
+/// A row label beside a segmented control that has a note under it: the padding puts the
+/// label on the control's line instead of on the note's top edge.
+fn row_label_top(mut v: ui.View<Msg>, text: str, st: ui.StyleId, w: f32) {
+    v.col("l", ui.Box { w: .Fixed { pt: w }, pad: ui.Insets { left: 0.0, top: 10.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => v.text("t", text, st) }
 }
 
 fn bit(x: u64, b: u64) -> bool {
@@ -301,6 +327,31 @@ fn bars_to_turn(s: State) -> u64 {
         }
     }
     NONE
+}
+
+/// What a screen reader says for a button: the hand, both notes and what the button shows now.
+/// In the quiz, a hidden button never gives its note away.
+fn key_speech(s: State, hand: u64, i: u64, st: u64, hide: bool) -> str {
+    let hand_name = t(s.p.lang, if hand == HAND_LEFT { "Mano izquierda" } else { "Mano derecha" })
+    if hide {
+        return tf(s.p.lang, "{0}, botón {1}", [hand_name, "${i + 1}"])
+    }
+    let a = note_full(s.p.naming, key_note(s.p.system, hand, i, DIR_OPEN))
+    let b = note_full(s.p.naming, key_note(s.p.system, hand, i, DIR_CLOSE))
+    let notes = if a == b { tf(s.p.lang, "{0} en los dos sentidos", [a]) } else { tf(s.p.lang, "{0} abriendo, {1} cerrando", [a, b]) }
+    let state = match st {
+        1 => t(s.p.lang, "suena ahora")
+        2 => t(s.p.lang, "tocalo ahora")
+        3 => t(s.p.lang, "correcto")
+        4 => t(s.p.lang, "viene después")
+        5 => t(s.p.lang, "incorrecto")
+        6 => t(s.p.lang, "la pregunta")
+        7 => t(s.p.lang, "marcado en el mapa")
+        8 => t(s.p.lang, "marcado en el mapa, cerrando")
+        9 => t(s.p.lang, "marcado en el mapa, en los dos sentidos")
+        _ => ""
+    }
+    if state.is_empty() { "${hand_name}: ${notes}" } else { "${hand_name}: ${notes}. ${state}" }
 }
 
 fn key_label(s: State, hand: u64, i: u64, dir: u64) -> str {
@@ -534,6 +585,7 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
             v.col("p${i}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: k.x - bsz * 0.5, top: k.y - bsz * 0.5, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
                 v.col("b", ui.Box { w: .Fixed { pt: bsz }, h: .Fixed { pt: bsz }, align: .Center, justify: .Center, style: bst }) { mut v =>
                     v.on_click(Msg.Press(hand, i))
+                    v.describe_label(key_speech(s, hand, i, st, hide))
                     v.text("n", t(s.p.lang, text), if st == 1 { label_on } else { label_st })
                     if !second.is_empty() {
                         v.text("o", t(s.p.lang, second), small)
@@ -668,6 +720,11 @@ fn map_card(mut v: ui.View<Msg>, s: State, look: SegLook, card: ui.StyleId, h2: 
     }
 }
 
+fn piano_speech(s: State, n: u64, root: bool, member: bool) -> str {
+    let name = tf(s.p.lang, "Tecla {0} del piano", [note_full(s.p.naming, n)])
+    if root { "${name}. ${t(s.p.lang, "Elegida")}" } else if member { "${name}. ${t(s.p.lang, "Marcada")}" } else { name }
+}
+
 fn lower_first(s: str) -> str {
     // Only an ASCII capital changes; anything else (大调, Éolienne) stays as it is.
     if s.len() == 0 || !s.is_char_boundary(1) { return s.clone() }
@@ -706,6 +763,7 @@ fn piano(mut v: ui.View<Msg>, s: State, pcs: u64) {
                 v.col("w${n}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
                     v.col("k", ui.Box { w: .Fixed { pt: wk }, h: .Fixed { pt: h }, align: .Center, justify: .End, style: st }) { mut v =>
                         v.on_click(Msg.MapNote(n))
+                        v.describe_label(piano_speech(s, n, root, member))
                         if n % 12 == 0 || root || member {
                             v.text("l", if n % 12 == 0 || root { note_full(s.p.naming, n) } else { note_name(s.p.naming, n) }, lab_w)
                         }
@@ -729,6 +787,7 @@ fn piano(mut v: ui.View<Msg>, s: State, pcs: u64) {
                 v.col("b${n}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: bx, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
                     v.col("k", ui.Box { w: .Fixed { pt: bw }, h: .Fixed { pt: bh }, align: .Center, justify: .End, style: st }) { mut v =>
                         v.on_click(Msg.MapNote(n))
+                        v.describe_label(piano_speech(s, n, root, member))
                         if root || member {
                             v.text("l", note_name(s.p.naming, n), lab)
                         }
@@ -755,14 +814,17 @@ fn top_brand(mut v: ui.View<Msg>, s: State, logo: ui.StyleId, logo_mark: ui.Styl
 
 fn top_settings(mut v: ui.View<Msg>, s: State, quiet: ui.StyleId, on: ui.StyleId, small: ui.StyleId) {
     v.button_styled("lang", LANG_NAMES[s.p.lang % LANG_NAMES.len()].clone(), quiet, Msg.Lang)
+    v.describe_label(tf(s.p.lang, "Idioma: {0}. Cambiar de idioma", [LANG_NAMES[s.p.lang % LANG_NAMES.len()].clone()]))
     if s.sf_ok {
         v.button_styled("snd", t(s.p.lang, if s.p.sound == 0 { "Sonido grabado" } else { "Sonido sintético" }), quiet, Msg.Sound)
     }
     v.button_styled("tune", t(s.p.lang, if s.p.a4 == 1 { "La 442" } else { "La 440" }), quiet, Msg.Tuning)
     v.button_styled("naming", t(s.p.lang, if s.p.naming == NAMING_SOLFEGE { "Do Re Mi" } else { "C D E" }), quiet, Msg.Naming)
     v.button_styled("vd", "−", quiet, Msg.VolDown)
+    v.describe_label(t(s.p.lang, "Bajar el volumen"))
     v.text("vol", tf(s.p.lang, "Volumen {0}", ["${s.p.volume}"]), small)
     v.button_styled("vu", "+", quiet, Msg.VolUp)
+    v.describe_label(t(s.p.lang, "Subir el volumen"))
     v.button_styled("look", t(s.p.lang, "Apariencia"), if s.look_open { on } else { quiet }, Msg.Look)
     v.button_styled("about", t(s.p.lang, "Acerca de"), if s.about { on } else { quiet }, Msg.About)
 }
@@ -772,8 +834,7 @@ fn top_settings(mut v: ui.View<Msg>, s: State, quiet: ui.StyleId, on: ui.StyleId
 /// The appearance panel: theme, text size, high contrast and animations. The radio groups and
 /// the switch come from ui.kit, so they carry their role and state for screen readers and work
 /// with Tab, the arrows and Space.
-fn look_panel(mut v: ui.View<Msg>, s: State, card: ui.StyleId, h2: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, btn_quiet: ui.StyleId) {
-    let kit = if s.pal.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light }
+fn look_panel(mut v: ui.View<Msg>, s: State, look: SegLook, card: ui.StyleId, h2: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, btn_quiet: ui.StyleId, btn_on: ui.StyleId) {
     v.col("look", ui.Box { gap: 12.0, style: card }) { mut v =>
         v.row("t", ui.Box { gap: 12.0, align: .Center }) { mut v =>
             v.text("n", t(s.p.lang, "Apariencia"), h2)
@@ -781,33 +842,34 @@ fn look_panel(mut v: ui.View<Msg>, s: State, card: ui.StyleId, h2: ui.StyleId, b
             v.button_styled("x", t(s.p.lang, "Cerrar"), btn_quiet, Msg.Look)
         }
         v.row("theme", ui.Box { gap: 12.0 }) { mut v =>
-            row_label(mut v, t(s.p.lang, "Tema"), strong)
+            row_label_top(mut v, t(s.p.lang, "Tema"), strong, 120.0 * s.pal.fs)
             v.col("c", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
-                ui.kit.radio_group(mut v, "r", tl(s.p.lang, THEME_NAMES), s.p.theme, kit) { i => Msg.Theme(i) }
+                segs(mut v, "r", tl(s.p.lang, THEME_NAMES), s.p.theme, look) { i => Msg.Theme(i) }
                 if s.p.theme == THEME_AUTO {
                     v.text("now", t(s.p.lang, if s.os_dark { "Ahora oscuro, como el sistema." } else { "Ahora claro, como el sistema." }), small)
                 }
             }
         }
         v.row("size", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            row_label(mut v, t(s.p.lang, "Tamaño del texto"), strong)
+            row_label_w(mut v, t(s.p.lang, "Tamaño del texto"), strong, 120.0 * s.pal.fs)
             v.button_styled("dn", "A−", btn_quiet, Msg.TextSize(false))
+            v.describe_label(t(s.p.lang, "Achicar el texto"))
             v.text("pct", tf(s.p.lang, "{0} %", ["${s.p.text_pct}"]), strong)
             v.button_styled("up", "A+", btn_quiet, Msg.TextSize(true))
+            v.describe_label(t(s.p.lang, "Agrandar el texto"))
             if s.p.text_pct != 100 {
                 v.button_styled("rs", t(s.p.lang, "Tamaño normal"), btn_quiet, Msg.TextReset)
             }
         }
         v.row("hc", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            row_label(mut v, t(s.p.lang, "Contraste"), strong)
-            v.col("swc", ui.Box { w: .Fixed { pt: 240.0 * s.pal.fs } }) { mut v =>
-                ui.kit.switch(mut v, "sw", t(s.p.lang, "Contraste alto"), s.p.high_contrast, Msg.HighContrast, kit)
-            }
+            row_label_w(mut v, t(s.p.lang, "Contraste"), strong, 120.0 * s.pal.fs)
+            v.button_styled("sw", t(s.p.lang, if s.p.high_contrast { "Contraste alto: activado" } else { "Contraste alto: apagado" }), if s.p.high_contrast { btn_on } else { btn_quiet }, Msg.HighContrast)
+            v.describe_switch(s.p.high_contrast)
         }
         v.row("mo", ui.Box { gap: 12.0 }) { mut v =>
-            row_label(mut v, t(s.p.lang, "Animaciones"), strong)
+            row_label_top(mut v, t(s.p.lang, "Animaciones"), strong, 120.0 * s.pal.fs)
             v.col("c", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
-                ui.kit.radio_group(mut v, "r", tl(s.p.lang, MOTION_NAMES), s.p.motion, kit) { i => Msg.Motion(i) }
+                segs(mut v, "r", tl(s.p.lang, MOTION_NAMES), s.p.motion, look) { i => Msg.Motion(i) }
                 if s.p.motion == MOTION_AUTO {
                     v.text("now", t(s.p.lang, if s.os_reduce { "Ahora reducidas, como pide el sistema." } else { "Ahora completas, como el sistema." }), small)
                 }
@@ -965,7 +1027,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.scroll("page", ui.Box { h: .Fill, style: page_style }) { mut v =>
         v.col("root", ui.Box { gap: 16.0 }) { mut v =>
             if s.look_open {
-                look_panel(mut v, s, card, h2, body, small, strong, btn_quiet)
+                look_panel(mut v, s, look, card, h2, body, small, strong, btn_quiet, btn_on)
             }
             if s.about {
                 v.col("about", ui.Box { gap: 8.0, style: card }) { mut v =>
@@ -991,6 +1053,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             // Bellows banner.
             v.row("bellows", ui.Box { align: .Center, gap: 16.0 }) { mut v =>
                 v.button_styled("dir", "${dir_mark(dir)}  ${t(s.p.lang, dir_word(dir))}", dir_pill, Msg.Flip)
+                v.describe_label(t(s.p.lang, if dir == DIR_CLOSE { "Fuelle: cerrando. Cambiar de dirección" } else { "Fuelle: abriendo. Cambiar de dirección" }))
                 v.col("hint", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
                     v.text("a", t(s.p.lang, if dir == DIR_OPEN { "Tirá del fuelle hacia afuera." } else { "Empujá el fuelle hacia adentro." }), strong)
                     let turn = bars_to_turn(s)
@@ -1068,6 +1131,19 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         if s.p.pc_hand > 0 {
                             v.text("pch", t(s.p.lang, "Cada tecla toca el botón que la muestra entre corchetes. Espacio cambia el fuelle y Enter cambia de mano."), small)
                         }
+                    }
+                    v.row("r4", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                        row_label(mut v, t(s.p.lang, "Teclado MIDI"), small)
+                        if s.midi_scanned && s.midi_names.len() == 0 {
+                            v.text("none", t(s.p.lang, "No encontré teclados MIDI conectados."), small)
+                            v.button_styled("scan", t(s.p.lang, "Buscar de nuevo"), btn_quiet, Msg.MidiScan)
+                        } else {
+                            let midi_text = if s.midi_dev != NONE && s.midi_dev < s.midi_names.len() { s.midi_names[s.midi_dev].clone() } else { t(s.p.lang, "Apagado") }
+                            v.button_styled("midi", midi_text, if s.midi_dev != NONE { btn_on } else { btn_quiet }, Msg.MidiDevice)
+                        }
+                    }
+                    if s.midi_dev != NONE {
+                        v.text("midih", t(s.p.lang, "Cada nota que toques en el teclado MIDI suena y se ilumina en el botón que la da, con el fuelle actual si se puede. También responde el cuestionario y la práctica con espera."), small)
                     }
                     v.text("tip", t(s.p.lang, "Consejo: los botones que no muestran una segunda nota suenan igual en los dos sentidos."), small)
                 }
@@ -1653,6 +1729,46 @@ fn count_practice(mut s: State, flush: bool) needs { Bando } {
 
 fn a4_of(s: State) -> f32 {
     if s.p.a4 == 1 { 442.0 } else { 440.0 }
+}
+
+/// The MIDI inputs the system sees now, by name.
+fn midi_scan(mut s: State) needs { Bando } {
+    s.midi_names = []
+    let n = Bando.midi_count()
+    for i in 0..n.to_u64() {
+        let buf: Vec<u8> = Vec.filled(256, 0u8)
+        let k = Bando.midi_name(i.to_i32(), mut buf)
+        let name = if k > 0 { std.text.from_utf8_slice(buf.view_of()[0..k.to_u64()]) ?? "" } else { "" }
+        s.midi_names.push(if name.is_empty() { "MIDI ${i + 1}" } else { name })
+    }
+    s.midi_scanned = true
+}
+
+/// A note from the MIDI input: it sounds with its strength, lights its button and counts in
+/// the quiz, in the wait mode and on the map, like a press on the screen.
+fn midi_note_on(mut s: State, m: u64, vel: u64, mut cmds: ui.Cmds<Msg>) needs { Bando } {
+    let (k, _) = midi_button(s.p.system, cur_dir(s), m)
+    let hand = if k != NONE { k / 1000 } else if m >= 60 { HAND_RIGHT } else { HAND_LEFT }
+    let _ = Bando.note(m.to_i32(), 700, midi_gain(gain_for(hand), vel))
+    s.flash = k
+    s.flash_kind = 0
+    if s.p.tab == TAB_KEYS && s.map_mode == MAP_NOTES && s.map_note != NONE {
+        s.map_note = m
+    }
+    if s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.quiz_key != NONE {
+        let ok = if s.p.quiz_kind == 1 { m == s.quiz_midi } else { m % 12 == s.quiz_midi % 12 }
+        quiz_score(mut s, ok)
+        s.flash_kind = if ok { 1 } else { 2 }
+    } else if s.waiting {
+        s.flash_kind = if offer(mut s, m, false) { 1 } else { 2 }
+        if s.flash_kind == 2 {
+            mistake(mut s)
+        }
+    }
+    if k != NONE {
+        s.flash_gen += 1
+        cmds.after(std.time.Duration { ns: 350000000 }, Msg.Unflash(s.flash_gen))
+    }
 }
 
 fn mistake(mut s: State) {
@@ -2335,6 +2451,34 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
         .TextReset => s.p.text_pct = 100
         .HighContrast => s.p.high_contrast = !s.p.high_contrast
         .Motion(i) => s.p.motion = i % MOTION_NAMES.len()
+        .MidiScan => midi_scan(mut s)
+        .MidiDevice => {
+            // Off, then each input in turn, then off again.
+            if !s.midi_scanned {
+                midi_scan(mut s)
+            }
+            let _ = Bando.midi_close()
+            let next = if s.midi_dev == NONE { 0 } else { s.midi_dev + 1 }
+            s.midi_dev = NONE
+            s.midi_gen += 1
+            if next < s.midi_names.len() && Bando.midi_open(next.to_i32()) == 1 {
+                s.midi_dev = next
+                cmds.after(MIDI_POLL, Msg.MidiPoll(s.midi_gen))
+            }
+        }
+        .MidiPoll(g) => {
+            if g == s.midi_gen && s.midi_dev != NONE {
+                let buf: Vec<i32> = Vec.filled(64, 0i32)
+                let n = Bando.midi_read(mut buf)
+                for j in 0..n.to_u64() {
+                    let ev = midi_decode(buf[j])
+                    if ev.on {
+                        midi_note_on(mut s, ev.note, ev.vel, mut cmds)
+                    }
+                }
+                cmds.after(MIDI_POLL, Msg.MidiPoll(s.midi_gen))
+            }
+        }
         .LookPoll => {
             refresh_look(mut s)
             cmds.after(LOOK_POLL, Msg.LookPoll)

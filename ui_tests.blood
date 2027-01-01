@@ -1,0 +1,114 @@
+namespace bando
+
+// ---- Tests that drive the real interface --------------------------------------------------
+// ui.Tape feeds key presses and wheel turns to the app's own draw function in a headless
+// scene, and the accessibility tree says what a screen reader would announce for the control
+// that has the focus. The handler below applies only the messages these tests need, so no
+// sound device or file is touched.
+
+fn tape_on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .ToggleTheme => s.p = set_theme(s.p, if s.p.theme == THEME_DARK { THEME_LIGHT } else { THEME_DARK })
+        .Flip => s.dir = 1 - s.dir
+        .Look => s.look_open = !s.look_open
+        .MapNote(n) => s.map_note = n
+        _ => {}
+    }
+    cmds
+}
+
+/// Runs the inputs and returns the state after them.
+fn tape_state(st0: State, steps: Vec<ui.Input>) -> State {
+    let scene = ui.Scene.new<Msg>(1240.0, 900.0)
+    let st = st0.clone()
+    let shell = ui.FakeShell {}
+    let tape = ui.Tape { steps: steps.clone() }
+    let _ = tape.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, tape_on)
+    st
+}
+
+/// Presses Tab `n` times (after an optional wheel turn down the page) and lists what each
+/// focus stop announces.
+fn tab_walk(st0: State, n: u64, wheel: f32) -> Vec<str> {
+    let scene = ui.Scene.new<Msg>(1240.0, 900.0)
+    let st = st0.clone()
+    let shell = ui.FakeShell {}
+    let first = ui.Tape { steps: [ui.Input.Move { x: 600.0, y: 600.0 }, ui.Input.Wheel { x: 600.0, y: 600.0, dy: wheel }, ui.Input.Move { x: 601.0, y: 600.0 }] }
+    let _ = first.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, tape_on)
+    let out: Vec<str> = []
+    for _k in 0..n {
+        let tab = ui.Tape { steps: [ui.Input.Key { key: .Tab }] }
+        let _ = tab.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, tape_on)
+        out.push(scene.a11y.speak(scene.focused()))
+    }
+    out
+}
+
+fn any_has(said: Vec<str>, part: str) -> bool {
+    for x in said.view_of() {
+        if x.contains(part) { return true }
+    }
+    false
+}
+
+test "Alt+T switches the theme and Space turns the bellows" {
+    let a = tape_state(State {}, [ui.Input.Move { x: 5.0, y: 5.0 }, ui.Input.Key { key: .Char { ch: 116 }, mods: ui.Mods { opt: true } }])
+    assert a.p.theme == THEME_DARK
+    let b = tape_state(State {}, [ui.Input.Move { x: 5.0, y: 5.0 }, ui.Input.Key { key: .Space }])
+    assert b.dir == DIR_CLOSE
+    let c = tape_state(State {}, [ui.Input.Move { x: 5.0, y: 5.0 }])
+    assert c.p.theme == THEME_LIGHT && c.dir == DIR_OPEN
+}
+
+test "Tab reaches every control at the top, each with a name and its role" {
+    let said = tab_walk(State { look_open: true }, 40, 0.0)
+    assert said[0] == "Teclado, button"
+    assert any_has(said, "Fuelle: abriendo. Cambiar de direcci")
+    assert any_has(said, "Apariencia, button")
+    assert any_has(said, "Idioma: ES. Cambiar de idioma, button")
+    assert any_has(said, "Bajar el volumen, button")
+    assert any_has(said, "Subir el volumen, button")
+    assert any_has(said, "Achicar el texto, button")
+    assert any_has(said, "Agrandar el texto, button")
+    // Choices are radio buttons with the chosen one checked; high contrast is a switch.
+    assert any_has(said, "Claro, radio button, checked")
+    assert any_has(said, "Oscuro, radio button")
+    assert any_has(said, "Contraste alto: apagado, switch")
+    for x in said.view_of() {
+        assert !x.starts_with(",")
+        assert !x.starts_with("−")
+        assert !x.starts_with("+")
+    }
+}
+
+test "a bandoneon button says its hand, both notes and what it shows" {
+    let said = tab_walk(State {}, 40, 0.0)
+    assert any_has(said, "Mano izquierda: Do2 abriendo, Fa2 cerrando, button")
+    let mapped = tab_walk(State { map_note: 60 }, 100, 0.0)
+    assert any_has(mapped, "Mano izquierda: Do4 abriendo, Si3 cerrando. marcado en el mapa")
+    assert any_has(mapped, "Mano derecha: Do#4 abriendo, Do4 cerrando. marcado en el mapa, cerrando")
+}
+
+test "the piano keys are reached and named once the page is scrolled to them" {
+    let said = tab_walk(State { map_note: 60 }, 200, 700.0)
+    assert any_has(said, "Tecla Do4 del piano. Elegida, button")
+    assert any_has(said, "Tecla Re4 del piano, button")
+}
+
+test "in the find-the-button game a hidden button never gives its note away" {
+    let st = State { p: Prefs { tab: TAB_EX, ex_kind: EX_QUIZ, quiz_kind: 1 }, quiz_key: 3, quiz_midi: 60 }
+    let said = tab_walk(st, 120, 0.0)
+    // speak() spells non-ASCII letters as "?", so the check stops before "botón".
+    assert any_has(said, "Mano izquierda, bot")
+    for x in said.view_of() {
+        assert !(x.starts_with("Mano") && x.contains(" abriendo, "))
+    }
+}
+
+test "the MIDI row offers a device, or says none was found" {
+    let st = State { midi_scanned: true, midi_names: ["Teclado de prueba"], midi_dev: 0 }
+    let said = tab_walk(st, 200, 1600.0)
+    assert any_has(said, "Teclado de prueba, button")
+    let none = tab_walk(State { midi_scanned: true }, 200, 1600.0)
+    assert any_has(none, "Buscar de nuevo, button")
+}

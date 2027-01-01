@@ -15,6 +15,7 @@
 #include <mach-o/dyld.h>
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <CoreMIDI/CoreMIDI.h>
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 #define BANDO_LOCK() pthread_mutex_lock(&lock)
@@ -232,4 +233,84 @@ int bando_mic_read(int16_t *out, size_t n) {
 /* Peak input level of the last buffer, 0..1000. */
 int bando_mic_level(void) {
     return mic_running ? mic_peak : 0;
+}
+
+/* ---- MIDI input ------------------------------------------------------------------------
+ * CoreMIDI calls midi_read_proc on its own thread; it stores note events in a
+ * single-producer ring that bando_midi_read empties. Each event is packed as
+ * note | velocity << 8 | on << 16. */
+#define MIDI_RING 256
+static MIDIClientRef midi_client = 0;
+static MIDIPortRef midi_port = 0;
+static MIDIEndpointRef midi_src = 0;
+static volatile int midi_head = 0, midi_tail = 0;
+static uint32_t midi_buf[MIDI_RING];
+
+static void midi_push(uint32_t ev) {
+    int head = __atomic_load_n(&midi_head, __ATOMIC_RELAXED);
+    int next = (head + 1) % MIDI_RING;
+    if (next == __atomic_load_n(&midi_tail, __ATOMIC_ACQUIRE)) return; /* full */
+    midi_buf[head] = ev;
+    __atomic_store_n(&midi_head, next, __ATOMIC_RELEASE);
+}
+
+static void midi_read_proc(const MIDIPacketList *list, void *ref, void *src_ref) {
+    (void)ref; (void)src_ref;
+    const MIDIPacket *p = &list->packet[0];
+    for (UInt32 k = 0; k < list->numPackets; k++) {
+        for (UInt16 j = 0; j < p->length;) {
+            uint8_t st = p->data[j] & 0xF0;
+            if ((st == 0x90 || st == 0x80) && j + 2 < p->length) {
+                uint8_t note = p->data[j + 1] & 0x7F, vel = p->data[j + 2] & 0x7F;
+                uint32_t on = (st == 0x90 && vel > 0) ? 1 : 0;
+                midi_push((uint32_t)note | ((uint32_t)vel << 8) | (on << 16));
+                j += 3;
+            } else {
+                j++;
+            }
+        }
+        p = MIDIPacketNext(p);
+    }
+}
+
+int32_t bando_midi_count(void) {
+    return (int32_t)MIDIGetNumberOfSources();
+}
+
+int bando_midi_name(int32_t i, uint8_t *out, size_t n) {
+    if (n == 0 || i < 0 || (ItemCount)i >= MIDIGetNumberOfSources()) return 0;
+    CFStringRef name = NULL;
+    if (MIDIObjectGetStringProperty(MIDIGetSource((ItemCount)i), kMIDIPropertyDisplayName, &name) != noErr || !name) return 0;
+    Boolean ok = CFStringGetCString(name, (char *)out, (CFIndex)n, kCFStringEncodingUTF8);
+    CFRelease(name);
+    return ok ? (int)strlen((char *)out) : 0;
+}
+
+int32_t bando_midi_close(void) {
+    if (midi_port && midi_src) MIDIPortDisconnectSource(midi_port, midi_src);
+    midi_src = 0;
+    return 1;
+}
+
+int32_t bando_midi_open(int32_t i) {
+    bando_midi_close();
+    midi_head = midi_tail = 0;
+    if (i < 0 || (ItemCount)i >= MIDIGetNumberOfSources()) return 0;
+    if (!midi_client && MIDIClientCreate(CFSTR("Bandoneon Studio"), NULL, NULL, &midi_client) != noErr) return 0;
+    if (!midi_port && MIDIInputPortCreate(midi_client, CFSTR("in"), midi_read_proc, NULL, &midi_port) != noErr) return 0;
+    MIDIEndpointRef src = MIDIGetSource((ItemCount)i);
+    if (!src || MIDIPortConnectSource(midi_port, src, NULL) != noErr) return 0;
+    midi_src = src;
+    return 1;
+}
+
+int bando_midi_read(int32_t *out, size_t n) {
+    int k = 0;
+    while ((size_t)k < n) {
+        int tail = __atomic_load_n(&midi_tail, __ATOMIC_RELAXED);
+        if (tail == __atomic_load_n(&midi_head, __ATOMIC_ACQUIRE)) break;
+        out[k++] = (int32_t)midi_buf[tail];
+        __atomic_store_n(&midi_tail, (tail + 1) % MIDI_RING, __ATOMIC_RELEASE);
+    }
+    return k;
 }

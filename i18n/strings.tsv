@@ -1,4 +1,18 @@
 es	en	fr	de	zh	ja
+Mano izquierda	Left hand	Main gauche	Linke Hand	左手	左手
+Mano derecha	Right hand	Main droite	Rechte Hand	右手	右手
+{0}, botón {1}	{0}, button {1}	{0}, bouton {1}	{0}, Knopf {1}	{0}，按钮 {1}	{0}、ボタン {1}
+{0} en los dos sentidos	{0} in both directions	{0} dans les deux sens	{0} in beiden Richtungen	两个方向都是 {0}	両方向とも {0}
+{0} abriendo, {1} cerrando	{0} opening, {1} closing	{0} en ouvrant, {1} en fermant	{0} auf Zug, {1} auf Druck	拉开 {0}，推合 {1}	開き {0}、閉じ {1}
+suena ahora	playing now	joue maintenant	klingt gerade	正在发声	いま鳴っています
+tocalo ahora	play it now	jouez-le maintenant	spiel ihn jetzt	现在按它	いま押してください
+correcto	correct	correct	richtig	正确	正解
+viene después	comes next	vient ensuite	kommt als Nächstes	下一个	次に来ます
+incorrecto	wrong	incorrect	falsch	错误	不正解
+la pregunta	the question	la question	die Frage	题目	問題
+marcado en el mapa	marked on the map	marqué sur la carte	auf der Karte markiert	在地图上标出	マップで表示中
+marcado en el mapa, cerrando	marked on the map, closing	marqué sur la carte, en fermant	auf der Karte markiert, auf Druck	在地图上标出，推合	マップで表示中、閉じ
+marcado en el mapa, en los dos sentidos	marked on the map, in both directions	marqué sur la carte, dans les deux sens	auf der Karte markiert, in beiden Richtungen	在地图上标出，两个方向	マップで表示中、両方向
 Mapa del teclado	Keyboard map	Carte du clavier	Tastaturkarte	键盘图	鍵盤マップ
 Limpiar	Clear	Effacer	Leeren	清除	クリア
 Tónica	Tonic	Tonique	Grundton	主音	トニック
@@ -8,20 +22,24 @@ Ningún botón da esta nota con este fuelle.	No button gives this note with this
 Un botón da esta nota.	One button gives this note.	Un bouton donne cette note.	Ein Knopf gibt diesen Ton.	一个按钮能发出这个音。	この音を出すボタンは1つです。
 {0} botones dan esta nota.	{0} buttons give this note.	{0} boutons donnent cette note.	{0} Knöpfe geben diesen Ton.	{0} 个按钮能发出这个音。	この音を出すボタンは {0} 個です。
 {0} botones tienen estas notas.	{0} buttons have these notes.	{0} boutons ont ces notes.	{0} Knöpfe haben diese Töne.	{0} 个按钮有这些音。	これらの音を持つボタンは {0} 個です。
-Mano izquierda	Left hand	Main gauche	Linke Hand	左手	左手
-Mano derecha	Right hand	Main droite	Rechte Hand	右手	右手
 botón {0}	button {0}	bouton {0}	Knopf {0}	按钮 {0}	ボタン {0}
 ⊓ {0} abriendo	⊓ {0} opening	⊓ {0} en ouvrant	⊓ {0} auf Zug	⊓ {0} 拉开	⊓ 開き {0}
 ⊔ {0} cerrando	⊔ {0} closing	⊔ {0} en fermant	⊔ {0} auf Druck	⊔ {0} 推合	⊔ 閉じ {0}
 Con los dos sentidos, cada botón muestra arriba su nota abriendo y abajo, con ⊔, la nota cerrando. Azul: la da abriendo; coral: cerrando; azul con borde coral: las dos.	With both directions, each button shows its opening note on top and, with ⊔, its closing note below. Blue: it gives it opening; coral: closing; blue with a coral edge: both.	Avec les deux sens, chaque bouton montre en haut sa note en ouvrant et en bas, avec ⊔, sa note en fermant. Bleu : il la donne en ouvrant ; corail : en fermant ; bleu bordé de corail : les deux.	Bei beiden Richtungen zeigt jeder Knopf oben seinen Ton auf Zug und unten, mit ⊔, den Ton auf Druck. Blau: auf Zug; Koralle: auf Druck; blau mit Korallenrand: beides.	两个方向时，每个按钮上方显示拉开的音，下方带 ⊔ 的是推合的音。蓝色：拉开时有；珊瑚色：推合时有；蓝色加珊瑚色边框：两个方向都有。	両方向のとき、各ボタンの上に開きの音、下に ⊔ 付きで閉じの音を表示します。青：開きで出る、コーラル：閉じで出る、コーラルの縁の青：両方。
 Tocá una tecla del piano para ver todos los botones que dan esa nota, en las dos manos y con los dos sentidos del fuelle. Después, cada botón que toques mueve el mapa a su nota.	Click a piano key to see every button that gives that note, in both hands and both bellows directions. After that, each button you click moves the map to its note.	Cliquez sur une touche du piano pour voir tous les boutons qui donnent cette note, aux deux mains et dans les deux sens du soufflet. Ensuite, chaque bouton que vous touchez déplace la carte vers sa note.	Klicke eine Klaviertaste an, um alle Knöpfe zu sehen, die diesen Ton geben, in beiden Händen und in beiden Balgrichtungen. Danach setzt jeder Knopf, den du anklickst, die Karte auf seinen Ton.	点击一个钢琴键，查看两只手、两个风箱方向上所有能发出这个音的按钮。之后，你点的每个按钮都会把地图移到它的音。	ピアノの鍵盤をクリックすると、両手・蛇腹の両方向でその音を出すボタンがすべて表示されます。その後、クリックしたボタンの音にマップが移ります。
+Tecla {0} del piano	Piano key {0}	Touche {0} du piano	Klaviertaste {0}	钢琴键 {0}	ピアノの鍵盤 {0}
+Elegida	Chosen	Choisie	Gewählt	已选	選択中
+Marcada	Marked	Marquée	Markiert	已标出	表示中
 Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio
+Idioma: {0}. Cambiar de idioma	Language: {0}. Change language	Langue : {0}. Changer de langue	Sprache: {0}. Sprache wechseln	语言：{0}。切换语言	言語：{0}。言語を切り替え
 Sonido grabado	Recorded sound	Son enregistré	Aufgenommener Klang	录制音色	録音した音
 Sonido sintético	Synthesized sound	Son synthétique	Synthetischer Klang	合成音色	合成音
 La 442	A 442	La 442	A 442	A 442	A 442
 La 440	A 440	La 440	A 440	A 440	A 440
 Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi
+Bajar el volumen	Volume down	Baisser le volume	Leiser	降低音量	音量を下げる
 Volumen {0}	Volume {0}	Volume {0}	Lautstärke {0}	音量 {0}	音量 {0}
+Subir el volumen	Volume up	Monter le volume	Lauter	提高音量	音量を上げる
 Apariencia	Appearance	Apparence	Darstellung	外观	外観
 Acerca de	About	À propos	Über	关于	このアプリについて
 Cerrar	Close	Fermer	Schließen	关闭	閉じる
@@ -29,9 +47,12 @@ Tema	Theme	Thème	Design	主题	テーマ
 Ahora oscuro, como el sistema.	Dark now, like the system.	Sombre pour l'instant, comme le système.	Jetzt dunkel, wie das System.	现在为深色，与系统一致。	現在はダーク（システムと同じ）。
 Ahora claro, como el sistema.	Light now, like the system.	Clair pour l'instant, comme le système.	Jetzt hell, wie das System.	现在为浅色，与系统一致。	現在はライト（システムと同じ）。
 Tamaño del texto	Text size	Taille du texte	Textgröße	文字大小	文字サイズ
+Achicar el texto	Smaller text	Texte plus petit	Text verkleinern	缩小文字	文字を小さく
+Agrandar el texto	Larger text	Texte plus grand	Text vergrößern	放大文字	文字を大きく
 Tamaño normal	Normal size	Taille normale	Normale Größe	正常大小	標準サイズ
 Contraste	Contrast	Contraste	Kontrast	对比度	コントラスト
-Contraste alto	High contrast	Contraste élevé	Hoher Kontrast	高对比度	ハイコントラスト
+Contraste alto: activado	High contrast: on	Contraste élevé : activé	Hoher Kontrast: an	高对比度：开	ハイコントラスト：オン
+Contraste alto: apagado	High contrast: off	Contraste élevé : désactivé	Hoher Kontrast: aus	高对比度：关	ハイコントラスト：オフ
 Animaciones	Animations	Animations	Animationen	动画	アニメーション
 Ahora reducidas, como pide el sistema.	Reduced now, as the system asks.	Réduites pour l'instant, comme le demande le système.	Jetzt reduziert, wie vom System gewünscht.	现在已减少，按系统要求。	現在は控えめ（システムの設定どおり）。
 Ahora completas, como el sistema.	Full now, like the system.	Complètes pour l'instant, comme le système.	Jetzt vollständig, wie das System.	现在为完整动画，与系统一致。	現在はすべて表示（システムと同じ）。
@@ -56,6 +77,8 @@ Software educativo y gratuito, sin garantía de ningún tipo (licencia MIT). No 
 Mapa del teclado: Rheinische Tonlage de 142 voces. Posiciones de nicokaiser/bandoneon (MIT); notas cotejadas con las láminas de Omar Caccia y Mauro Segura Herrera.	Keyboard map: 142-voice Rheinische Tonlage. Positions from nicokaiser/bandoneon (MIT); notes checked against the charts by Omar Caccia and Mauro Segura Herrera.	Carte du clavier : Rheinische Tonlage de 142 voix. Positions d’après nicokaiser/bandoneon (MIT) ; notes vérifiées sur les planches d’Omar Caccia et de Mauro Segura Herrera.	Tastaturplan: 142-tönige Rheinische Tonlage. Positionen nach nicokaiser/bandoneon (MIT); Töne abgeglichen mit den Tafeln von Omar Caccia und Mauro Segura Herrera.	键盘图：142音 Rheinische Tonlage。按键位置来自 nicokaiser/bandoneon（MIT）；音高已与 Omar Caccia 和 Mauro Segura Herrera 的图表核对。	鍵盤マップ：142音のRheinische Tonlage。ボタン位置は nicokaiser/bandoneon（MIT）、音は Omar Caccia と Mauro Segura Herrera の配置図と照合済み。
 Software libre con licencia MIT, escrito en Blood.	Free software under the MIT license, written in Blood.	Logiciel libre sous licence MIT, écrit en Blood.	Freie Software mit MIT-Lizenz, geschrieben in Blood.	MIT 许可证自由软件，用 Blood 编写。	BloodでMITライセンスのもとに書かれたフリーソフトウェアです。
 github.com/luciopablogutierrez/bandoneon-studio	github.com/luciopablogutierrez/bandoneon-studio	github.com/luciopablogutierrez/bandoneon-studio	github.com/luciopablogutierrez/bandoneon-studio	github.com/luciopablogutierrez/bandoneon-studio	github.com/luciopablogutierrez/bandoneon-studio
+Fuelle: cerrando. Cambiar de dirección	Bellows: closing. Change direction	Soufflet : en fermant. Changer de sens	Balg: auf Druck. Richtung wechseln	风箱：推合。切换方向	蛇腹：閉じ。向きを切り替え
+Fuelle: abriendo. Cambiar de dirección	Bellows: opening. Change direction	Soufflet : en ouvrant. Changer de sens	Balg: auf Zug. Richtung wechseln	风箱：拉开。切换方向	蛇腹：開き。向きを切り替え
 Tirá del fuelle hacia afuera.	Pull the bellows outward.	Tire le soufflet vers l'extérieur.	Zieh den Balg nach außen.	把风箱向外拉开。	蛇腹を外側へ引きましょう。
 Empujá el fuelle hacia adentro.	Push the bellows inward.	Pousse le soufflet vers l'intérieur.	Drück den Balg nach innen.	把风箱向内推合。	蛇腹を内側へ押しましょう。
 El fuelle cambia en el compás que viene.	The bellows change in the next bar.	Le soufflet change à la mesure suivante.	Der Balg wechselt im nächsten Takt.	下一小节换风箱方向。	次の小節で蛇腹が切り替わります。
@@ -78,6 +101,10 @@ Toca la mano derecha	Plays the right hand	Joue la main droite	Spielt die rechte 
 Toca la mano izquierda	Plays the left hand	Joue la main gauche	Spielt die linke Hand	演奏左手	左手を演奏
 Apagado	Off	Désactivé	Aus	关闭	オフ
 Cada tecla toca el botón que la muestra entre corchetes. Espacio cambia el fuelle y Enter cambia de mano.	Each key plays the button that shows it in brackets. Space changes the bellows and Enter changes hands.	Chaque touche joue le bouton qui l'affiche entre crochets. Espace change le soufflet et Entrée change de main.	Jede Taste spielt den Knopf, der sie in eckigen Klammern zeigt. Leertaste wechselt den Balg, Enter wechselt die Hand.	每个键演奏方括号中显示该键的按钮。空格键切换风箱方向，回车键切换左右手。	各キーは、角かっこでそのキーを表示しているボタンを鳴らします。スペースで蛇腹の向きを、Enterで左右の手を切り替えます。
+Teclado MIDI	MIDI keyboard	Clavier MIDI	MIDI-Keyboard	MIDI 键盘	MIDIキーボード
+No encontré teclados MIDI conectados.	No connected MIDI keyboards found.	Aucun clavier MIDI connecté trouvé.	Kein angeschlossenes MIDI-Keyboard gefunden.	没有找到已连接的 MIDI 键盘。	接続された MIDI キーボードが見つかりません。
+Buscar de nuevo	Search again	Chercher à nouveau	Erneut suchen	重新查找	もう一度探す
+Cada nota que toques en el teclado MIDI suena y se ilumina en el botón que la da, con el fuelle actual si se puede. También responde el cuestionario y la práctica con espera.	Each note you play on the MIDI keyboard sounds and lights up the button that gives it, with the current bellows direction when possible. It also answers the quiz and the wait-mode practice.	Chaque note jouée sur le clavier MIDI sonne et allume le bouton qui la donne, avec le sens actuel du soufflet si possible. Elle répond aussi au quiz et à la pratique avec attente.	Jeder Ton, den du auf dem MIDI-Keyboard spielst, erklingt und leuchtet auf dem Knopf auf, der ihn gibt, möglichst in der aktuellen Balgrichtung. Er beantwortet auch das Quiz und das Üben mit Warten.	你在 MIDI 键盘上弹的每个音都会发声，并点亮能发出它的按钮，尽量用当前的风箱方向。它也能回答测验和等待模式的练习。	MIDI キーボードで弾いた音は鳴り、その音を出すボタンが光ります（できるだけ現在の蛇腹の向きで）。クイズと待機モードの練習にも答えられます。
 Consejo: los botones que no muestran una segunda nota suenan igual en los dos sentidos.	Tip: buttons that show no second note sound the same both ways.	Conseil : les boutons qui n'affichent pas de seconde note sonnent pareil dans les deux sens.	Tipp: Knöpfe ohne zweiten Ton klingen in beiden Richtungen gleich.	提示：没有显示第二个音的按键，两个方向的音都一样。	ヒント：2つ目の音が表示されていないボタンは、どちらの方向でも同じ音です。
 Abrir partitura…	Open score…	Ouvrir une partition…	Noten öffnen…	打开乐谱…	楽譜を開く…
 Partitura sin título	Untitled score	Partition sans titre	Noten ohne Titel	无标题乐谱	無題の楽譜
