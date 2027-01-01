@@ -1,0 +1,138 @@
+namespace bando
+
+// ---- The note map -------------------------------------------------------------------------
+// Pick a note, a chord or a scale on a piano keyboard and see every bandoneon button that
+// gives it: both hands, opening and closing. The positions and notes come from layout.blood,
+// so the map is as right as the keyboard charts the app already checks.
+
+pub const MAP_NOTES: u64 = 0
+pub const MAP_CHORDS: u64 = 1
+pub const MAP_SCALES: u64 = 2
+pub const MAP_MODES: [str; 3] = ["Notas", "Acordes", "Escalas"]
+
+pub const SIDE_OPEN: u64 = 0
+pub const SIDE_CLOSE: u64 = 1
+pub const SIDE_BOTH: u64 = 2
+pub const MAP_SIDES: [str; 3] = ["Abriendo", "Cerrando", "Los dos"]
+
+/// Chord qualities as 12-bit masks of intervals over the root (bit 0 = root): major 0 4 7,
+/// minor 0 3 7, dominant seventh 0 4 7 10, minor seventh 0 3 7 10, major seventh 0 4 7 11,
+/// diminished 0 3 6, augmented 0 4 8.
+pub const CHORD_KINDS: [str; 7] = ["Mayor", "Menor", "Séptima", "Menor con séptima", "Séptima mayor", "Disminuido", "Aumentado"]
+pub const CHORD_SUFFIX: [str; 7] = ["", "m", "7", "m7", "maj7", "dim", "aum"]
+pub const CHORD_MASKS: [u64; 7] = [145, 137, 1169, 1161, 2193, 73, 273]
+
+/// One button that gives what was picked: hand, button, and the bellows it needs.
+@derive(Copy, Eq)
+pub struct MapHit {
+    hand: u64
+    i: u64
+    dir: u64
+}
+
+/// Rotates an interval mask onto a root, giving the pitch classes that sound.
+pub fn pcs_on(root: u64, mask: u64) -> u64 {
+    let out: u64 = 0
+    for k in 0..12u64 {
+        if (mask >> k) & 1 == 1 {
+            out = out | (1 << ((root + k) % 12))
+        }
+    }
+    out
+}
+
+/// Whether a note belongs to what the map shows: the exact note, or its pitch class in the
+/// chord or scale.
+pub fn map_match(mode: u64, note: u64, pcs: u64, midi: u64) -> bool {
+    if mode == MAP_NOTES { midi == note } else { (pcs >> (midi % 12)) & 1 == 1 }
+}
+
+/// Every button that gives it, for the sides asked: right hand first, opening before closing.
+pub fn map_hits(sys: u64, mode: u64, note: u64, pcs: u64, side: u64) -> Vec<MapHit> {
+    let out: Vec<MapHit> = []
+    for hand in [HAND_RIGHT, HAND_LEFT] {
+        for dir in [DIR_OPEN, DIR_CLOSE] {
+            if side == SIDE_BOTH || side == dir {
+                for i in 0..key_count(sys, hand) {
+                    if map_match(mode, note, pcs, key_note(sys, hand, i, dir)) {
+                        out.push(MapHit { hand: hand, i: i, dir: dir })
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The lowest and highest notes of the instrument, for the piano under the map.
+pub fn map_low(sys: u64) -> u64 {
+    std.num.min(hand_low(sys, HAND_LEFT), hand_low(sys, HAND_RIGHT))
+}
+
+pub fn map_high(sys: u64) -> u64 {
+    std.num.max(hand_high(sys, HAND_LEFT), hand_high(sys, HAND_RIGHT))
+}
+
+/// The pitch classes of a mask, lowest first from the root, named: "Do Mi Sol".
+pub fn pcs_names(naming: u64, root: u64, mask: u64) -> str {
+    let out = ""
+    for k in 0..12u64 {
+        if (mask >> k) & 1 == 1 {
+            let n = pc_name(naming, (root + k) % 12, false)
+            out = if out.is_empty() { n } else { "${out} ${n}" }
+        }
+    }
+    out
+}
+
+test "middle C on the 142: every button that gives it, and each one really does" {
+    let hits = map_hits(SYS_142, MAP_NOTES, 60, 0, SIDE_BOTH)
+    assert hits.len() > 0
+    for h in hits {
+        assert key_note(SYS_142, h.hand, h.i, h.dir) == 60
+    }
+    // And no button that gives it is left out.
+    let n: u64 = 0
+    for hand in [HAND_RIGHT, HAND_LEFT] {
+        for dir in [DIR_OPEN, DIR_CLOSE] {
+            for i in 0..key_count(SYS_142, hand) {
+                if key_note(SYS_142, hand, i, dir) == 60 { n += 1 }
+            }
+        }
+    }
+    assert hits.len() == n
+    // Four: one in each hand, opening and closing.
+    assert hits.len() == 4
+    let sides: u64 = 0
+    for h in hits { sides = sides | (1 << (h.hand * 2 + h.dir)) }
+    assert sides == 15
+}
+
+test "one side leaves the other bellows out" {
+    let both = map_hits(SYS_142, MAP_NOTES, 67, 0, SIDE_BOTH)
+    let open = map_hits(SYS_142, MAP_NOTES, 67, 0, SIDE_OPEN)
+    let close = map_hits(SYS_142, MAP_NOTES, 67, 0, SIDE_CLOSE)
+    assert open.len() + close.len() == both.len()
+    for h in open { assert h.dir == DIR_OPEN }
+    for h in close { assert h.dir == DIR_CLOSE }
+}
+
+test "chords and scales light their pitch classes" {
+    // C major triad: C E G.
+    assert pcs_on(0, CHORD_MASKS[0]) == (1 << 0) | (1 << 4) | (1 << 7)
+    // G7: G B D F.
+    assert pcs_on(7, CHORD_MASKS[2]) == (1 << 7) | (1 << 11) | (1 << 2) | (1 << 5)
+    assert pcs_names(NAMING_SOLFEGE, 9, CHORD_MASKS[1]) == "La Do Mi"
+    assert pcs_names(NAMING_LETTERS, 0, scale_mask(0)) == "C D E F G A B"
+    let pcs = pcs_on(0, CHORD_MASKS[0])
+    for h in map_hits(SYS_142, MAP_CHORDS, 0, pcs, SIDE_BOTH) {
+        let p = key_note(SYS_142, h.hand, h.i, h.dir) % 12
+        assert p == 0 || p == 4 || p == 7
+    }
+}
+
+test "the piano spans both hands" {
+    assert map_low(SYS_142) <= hand_low(SYS_142, HAND_LEFT)
+    assert map_high(SYS_142) >= hand_high(SYS_142, HAND_RIGHT)
+    assert map_low(SYS_144) < map_high(SYS_144)
+}

@@ -22,6 +22,11 @@ pub fn scales_in(f: u64) -> Vec<u64> {
     out
 }
 
+/// The pitch classes of a scale as a 12-bit mask (bit 0 = the root).
+pub fn scale_mask(kind: u64) -> u64 {
+    SCALE_MASKS[kind % SCALE_MASKS.len()]
+}
+
 priv fn scale_steps(kind: u64) -> Vec<u64> {
     let out: Vec<u64> = []
     for k in 0..12u64 {

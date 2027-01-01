@@ -112,6 +112,15 @@ pub enum Msg {
     HighContrast
     Motion(u64)
     LookPoll
+    // The note map (map.blood).
+    MapMode(u64)
+    MapSide(u64)
+    MapNote(u64)
+    MapRoot(u64)
+    MapChord(u64)
+    MapFamily(u64)
+    MapScale(u64)
+    MapClear
 }
 
 pub struct State {
@@ -204,6 +213,15 @@ pub struct State {
     // The theme on screen (tokens.blood), and what the system said last time it was asked.
     pal: Pal = pal_light()
     look_open: bool = false
+    // The note map: what is picked (a note, or a root with a chord or a scale) and whether the
+    // buttons show both bellows at once.
+    map_mode: u64 = 0
+    map_note: u64 = 999
+    map_root: u64 = 0
+    map_chord: u64 = 0
+    map_family: u64 = 0
+    map_scale: u64 = 0
+    map_both: bool = true
     os_dark: bool = false
     os_reduce: bool = false
 }
@@ -359,10 +377,42 @@ fn key_states(s: State, hand: u64, dir: u64) -> Vec<u64> {
             }
         }
     }
+    // The note map: 7 gives it (with the bellows shown, or opening when both are shown),
+    // 8 gives it closing only, 9 both ways, 10 does not give it.
+    if map_active(s) {
+        let pcs = map_pcs(s)
+        for i in 0..key_count(s.p.system, hand) {
+            if out[i] == 0 {
+                if s.map_both {
+                    let a = map_match(s.map_mode, s.map_note, pcs, key_note(s.p.system, hand, i, DIR_OPEN))
+                    let b = map_match(s.map_mode, s.map_note, pcs, key_note(s.p.system, hand, i, DIR_CLOSE))
+                    out[i] = if a && b { 9 } else if a { 7 } else if b { 8 } else { 10 }
+                } else {
+                    out[i] = if map_match(s.map_mode, s.map_note, pcs, key_note(s.p.system, hand, i, dir)) { 7 } else { 10 }
+                }
+            }
+        }
+    }
     if s.flash != NONE && s.flash / 1000 == hand {
         out[s.flash % 1000] = if s.flash_kind == 2 { 5 } else if s.flash_kind == 1 { 3 } else { 1 }
     }
     out
+}
+
+/// Whether the note map has something picked on the keyboard tab.
+fn map_active(s: State) -> bool {
+    s.p.tab == TAB_KEYS && (s.map_mode != MAP_NOTES || s.map_note != NONE)
+}
+
+/// The pitch classes the map shows in chord and scale mode.
+fn map_pcs(s: State) -> u64 {
+    if s.map_mode == MAP_CHORDS {
+        pcs_on(s.map_root, CHORD_MASKS[s.map_chord % CHORD_MASKS.len()])
+    } else if s.map_mode == MAP_SCALES {
+        pcs_on(s.map_root, scale_mask(s.map_scale))
+    } else {
+        0
+    }
 }
 
 /// A small bandoneon, like the app's logo: two ink end boxes with their buttons (blue for
@@ -428,6 +478,12 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
             let hide = (quiz_find && st != 3) || (quiz_name && hand == s.p.quiz_hand && s.quiz_result == 0)
             let fill_rgb = if st == 1 {
                 if dir == DIR_CLOSE { s.pal.close } else { s.pal.open }
+            } else if st == 7 {
+                if dir == DIR_CLOSE && !s.map_both { s.pal.close } else { s.pal.open }
+            } else if st == 8 {
+                s.pal.close
+            } else if st == 9 {
+                s.pal.open
             } else if st == 2 || st == 6 {
                 s.pal.accent
             } else if st == 3 {
@@ -442,17 +498,17 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
             let fill = col(fill_rgb)
             // The label reads on its fill: white on the bellows colours, otherwise whichever
             // of the two text colours has more contrast (a11y.blood).
-            let ink_rgb = if st == 1 || st == 5 { s.pal.on_dir } else { text_on(s.pal, fill_rgb) }
+            let ink_rgb = if st == 1 || st == 5 || st == 7 || st == 8 || st == 9 { s.pal.on_dir } else { text_on(s.pal, fill_rgb) }
             let label_st = v.style(ui.Style { font: ui.Font.sized(13.0 * z, ui.FACE_SEMIBOLD), color: .Some(col(ink_rgb)) })
             let small = v.style(ui.Style { font: ui.Font.sized(small_fs, ui.FACE_REGULAR), color: .Some(col(ink_rgb)) })
-            let ring = if st == 4 { dir_color(s.pal, dir) } else if st == 2 || st == 6 { col(s.pal.accent_deep) } else { col(s.pal.edge) }
+            let ring = if st == 4 { dir_color(s.pal, dir) } else if st == 9 { col(s.pal.close) } else if st == 2 || st == 6 { col(s.pal.accent_deep) } else { col(s.pal.edge) }
             let bst = v.style(ui.Style {
                 bg: .Some(fill)
                 hover_bg: .Some(fill.mix_srgb(col(s.pal.on_dir), 0.35))
-                border_w: if st == 4 { 3.0 } else if st == 2 || st == 6 { 3.0 } else { s.pal.line }
+                border_w: if st == 4 || st == 9 { 3.0 } else if st == 2 || st == 6 { 3.0 } else { s.pal.line }
                 border: .Some(ring)
-                scale: if st == 1 || st == 2 || st == 3 || st == 6 { 1.14 } else { 1.0 }
-                opacity: if dim { 0.45 } else { 1.0 }
+                scale: if st == 1 || st == 2 || st == 3 || st == 6 { 1.14 } else if st == 7 || st == 8 || st == 9 { 1.1 } else { 1.0 }
+                opacity: if dim { 0.45 } else if st == 10 { 0.35 } else { 1.0 }
                 shadow_blur: if st == 1 { 10.0 } else { 3.0 }
                 shadow_alpha: if st == 1 { 0.35 } else { 0.22 }
                 ..base
@@ -470,7 +526,7 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
                 "[${pc_label}]"
             } else if s.fingers && c_finger(s.p.system, hand, i, dir) > 0 {
                 "dedo ${c_finger(s.p.system, hand, i, dir)}"
-            } else if s.p.other_dir && !same_both_ways(s.p.system, hand, i) {
+            } else if (s.p.other_dir || (map_active(s) && s.map_both)) && !same_both_ways(s.p.system, hand, i) {
                 "${dir_mark(1 - dir)} ${note_name(s.p.naming, key_note(s.p.system, hand, i, 1 - dir))}"
             } else {
                 ""
@@ -481,6 +537,201 @@ fn keyboard(mut v: ui.View<Msg>, s: State, hand: u64, dir: u64) {
                     v.text("n", t(s.p.lang, text), if st == 1 { label_on } else { label_st })
                     if !second.is_empty() {
                         v.text("o", t(s.p.lang, second), small)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- The note map ------------------------------------------------------------------------
+
+/// The map: pick a note, a chord or a scale on the piano and every button that gives it
+/// lights up in both hands, with the bellows it needs.
+fn map_card(mut v: ui.View<Msg>, s: State, look: SegLook, card: ui.StyleId, h2: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, btn_quiet: ui.StyleId) {
+    let pcs = map_pcs(s)
+    let side = if s.map_both { SIDE_BOTH } else { s.dir }
+    let on = map_active(s)
+    let open_st = v.style(ui.Style { font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.open_text)) })
+    let close_st = v.style(ui.Style { font: ui.Font.sized(15.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.close_text)) })
+    let big = v.style(ui.Style { font: ui.Font.sized(30.0 * s.pal.fs, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.text)) })
+    v.col("map", ui.Box { gap: 12.0, style: card }) { mut v =>
+        v.row("h", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            v.text("t", t(s.p.lang, "Mapa del teclado"), h2)
+            segs(mut v, "mode", tl(s.p.lang, MAP_MODES), s.map_mode, look) { i => Msg.MapMode(i) }
+            v.space()
+            segs(mut v, "side", tl(s.p.lang, MAP_SIDES), side, look) { i => Msg.MapSide(i) }
+            if on {
+                v.button_styled("clr", t(s.p.lang, "Limpiar"), btn_quiet, Msg.MapClear)
+            }
+        }
+        if s.map_mode != MAP_NOTES {
+            let roots: Vec<str> = []
+            for r in 0..12u64 { roots.push(pc_name(s.p.naming, r, false)) }
+            v.row("r", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                row_label(mut v, t(s.p.lang, "Tónica"), small)
+                segs(mut v, "root", roots.view_of(), s.map_root, look) { i => Msg.MapRoot(i) }
+            }
+        }
+        if s.map_mode == MAP_CHORDS {
+            v.row("c", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                row_label(mut v, t(s.p.lang, "Acorde"), small)
+                segs(mut v, "kind", tl(s.p.lang, CHORD_KINDS), s.map_chord, look) { i => Msg.MapChord(i) }
+            }
+        }
+        if s.map_mode == MAP_SCALES {
+            let fam = SCALE_FAMILY_OF[s.map_scale % SCALE_KINDS.len()]
+            let ks = scales_in(fam)
+            let names: Vec<str> = []
+            let pick: u64 = 0
+            for j in 0..ks.len() {
+                names.push(t(s.p.lang, SCALE_KINDS[ks[j]]))
+                if ks[j] == s.map_scale { pick = j }
+            }
+            v.row("f", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                row_label(mut v, t(s.p.lang, "Escala"), small)
+                segs(mut v, "fam", tl(s.p.lang, SCALE_FAMILIES), fam, look) { i => Msg.MapFamily(i) }
+            }
+            v.row("k", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                row_label(mut v, "", small)
+                segs(mut v, "kind", names.view_of(), pick, look) { i => Msg.MapScale(ks[i]) }
+            }
+        }
+        if on {
+            let hits = map_hits(s.p.system, s.map_mode, s.map_note, pcs, side)
+            let title = if s.map_mode == MAP_NOTES {
+                note_full(s.p.naming, s.map_note)
+            } else if s.map_mode == MAP_CHORDS {
+                "${pc_name(s.p.naming, s.map_root, false)}${CHORD_SUFFIX[s.map_chord % CHORD_SUFFIX.len()]}"
+            } else {
+                let kind = t(s.p.lang, SCALE_KINDS[s.map_scale % SCALE_KINDS.len()])
+                // "Do mayor", "Do majeur": Spanish and French write the scale in lower case.
+                "${pc_name(s.p.naming, s.map_root, false)} ${if s.p.lang == 0 || s.p.lang == 2 { lower_first(kind) } else { kind }}"
+            }
+            v.row("info", ui.Box { gap: 24.0, align: .Start }) { mut v =>
+                v.col("a", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                    v.text("t", title, big)
+                    if s.map_mode != MAP_NOTES {
+                        let mask = if s.map_mode == MAP_CHORDS { CHORD_MASKS[s.map_chord % CHORD_MASKS.len()] } else { scale_mask(s.map_scale) }
+                        v.text("n", pcs_names(s.p.naming, s.map_root, mask), strong)
+                    }
+                    let n = hits.len()
+                    let what = if s.map_mode == MAP_NOTES {
+                        if n == 0 { t(s.p.lang, "Ningún botón da esta nota con este fuelle.") } else if n == 1 { t(s.p.lang, "Un botón da esta nota.") } else { tf(s.p.lang, "{0} botones dan esta nota.", ["${n}"]) }
+                    } else {
+                        tf(s.p.lang, "{0} botones tienen estas notas.", ["${n}"])
+                    }
+                    v.text("c", what, body)
+                }
+                v.col("b", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                    if s.map_mode == MAP_NOTES {
+                        for j in 0..hits.len() {
+                            let h = hits[j]
+                            v.row("h${j}", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+                                v.text("m", "${dir_mark(h.dir)} ${t(s.p.lang, dir_word(h.dir))}", if h.dir == DIR_CLOSE { close_st } else { open_st })
+                                v.text("w", t(s.p.lang, if h.hand == HAND_LEFT { "Mano izquierda" } else { "Mano derecha" }), strong)
+                                let num = key_number(s.p.system, h.hand, h.i)
+                                if !num.is_empty() && num != "*" {
+                                    v.text("k", tf(s.p.lang, "botón {0}", [num]), small)
+                                }
+                            }
+                        }
+                    } else {
+                        for hand in [HAND_RIGHT, HAND_LEFT] {
+                            let a: u64 = 0
+                            let b: u64 = 0
+                            for h in hits.view_of() {
+                                if h.hand == hand {
+                                    if h.dir == DIR_OPEN { a += 1 } else { b += 1 }
+                                }
+                            }
+                            v.row("s${hand}", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+                                v.text("w", t(s.p.lang, if hand == HAND_LEFT { "Mano izquierda" } else { "Mano derecha" }), strong)
+                                if side != SIDE_CLOSE {
+                                    v.text("a", tf(s.p.lang, "⊓ {0} abriendo", ["${a}"]), open_st)
+                                }
+                                if side != SIDE_OPEN {
+                                    v.text("b", tf(s.p.lang, "⊔ {0} cerrando", ["${b}"]), close_st)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if s.map_both {
+                v.text("lg", t(s.p.lang, "Con los dos sentidos, cada botón muestra arriba su nota abriendo y abajo, con ⊔, la nota cerrando. Azul: la da abriendo; coral: cerrando; azul con borde coral: las dos."), small)
+            }
+        } else {
+            v.text("hint", t(s.p.lang, "Tocá una tecla del piano para ver todos los botones que dan esa nota, en las dos manos y con los dos sentidos del fuelle. Después, cada botón que toques mueve el mapa a su nota."), body)
+        }
+        piano(mut v, s, pcs)
+    }
+}
+
+fn lower_first(s: str) -> str {
+    // Only an ASCII capital changes; anything else (大调, Éolienne) stays as it is.
+    if s.len() == 0 || !s.is_char_boundary(1) { return s.clone() }
+    let up = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let lo = "abcdefghijklmnopqrstuvwxyz"
+    let first = s[0..1].clone()
+    for k in 0..26u64 {
+        if first == up[k..k + 1] {
+            return "${lo[k..k + 1].clone()}${s[1..s.len()].clone()}"
+        }
+    }
+    s.clone()
+}
+
+/// The piano under the map, from the lowest note of the left hand to the highest of the
+/// right. A click picks the note, or the root in chord and scale mode.
+fn piano(mut v: ui.View<Msg>, s: State, pcs: u64) {
+    let lo = map_low(s.p.system)
+    let hi = map_high(s.p.system)
+    let wk: f32 = 30.0
+    let bw: f32 = 19.0
+    let h: f32 = 104.0
+    let bh: f32 = 64.0
+    let whites: u64 = 0
+    for n in lo..hi + 1 { if is_natural(n) { whites += 1 } }
+    let on = map_active(s)
+    let lab_w = v.style(ui.Style { font: ui.Font.sized(10.0 * s.pal.keys, ui.FACE_SEMIBOLD), color: .Some(col(s.pal.on_sticker)) })
+    v.stack("piano", ui.Box { w: .Fixed { pt: whites.to_f32() * wk }, h: .Fixed { pt: h } }) { mut v =>
+        let x: f32 = 0.0
+        for n in lo..hi + 1 {
+            if is_natural(n) {
+                let root = on && ((s.map_mode == MAP_NOTES && n == s.map_note) || (s.map_mode != MAP_NOTES && n % 12 == s.map_root))
+                let member = on && s.map_mode != MAP_NOTES && (pcs >> (n % 12)) & 1 == 1
+                let fill = if root { s.pal.accent } else if member { s.pal.ok_fill } else { s.pal.key_white }
+                let st = v.style(ui.Style { bg: .Some(col(fill)), hover_bg: .Some(col(fill).mix_srgb(col(s.pal.key_black), 0.08)), border_w: 1.0, border: .Some(col(s.pal.key_black)), radii: .Some(ui.CornerRadii { tl: 0.0, tr: 0.0, bl: 5.0, br: 5.0 }), pad: ui.Insets.xy(0.0, 6.0) })
+                v.col("w${n}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                    v.col("k", ui.Box { w: .Fixed { pt: wk }, h: .Fixed { pt: h }, align: .Center, justify: .End, style: st }) { mut v =>
+                        v.on_click(Msg.MapNote(n))
+                        if n % 12 == 0 || root || member {
+                            v.text("l", if n % 12 == 0 || root { note_full(s.p.naming, n) } else { note_name(s.p.naming, n) }, lab_w)
+                        }
+                    }
+                }
+                x += wk
+            }
+        }
+        let whites_below: u64 = 0
+        for n in lo..hi + 1 {
+            if is_natural(n) {
+                whites_below += 1
+            } else if whites_below > 0 {
+                let root = on && ((s.map_mode == MAP_NOTES && n == s.map_note) || (s.map_mode != MAP_NOTES && n % 12 == s.map_root))
+                let member = on && s.map_mode != MAP_NOTES && (pcs >> (n % 12)) & 1 == 1
+                let fill = if root { s.pal.accent } else if member { s.pal.ok_fill } else { s.pal.key_black }
+                let ink = if root || member { s.pal.on_sticker } else { s.pal.on_key_black }
+                let st = v.style(ui.Style { bg: .Some(col(fill)), hover_bg: .Some(col(fill).mix_srgb(col(s.pal.key_white), 0.15)), radii: .Some(ui.CornerRadii { tl: 0.0, tr: 0.0, bl: 4.0, br: 4.0 }), pad: ui.Insets.xy(0.0, 4.0) })
+                let lab = v.style(ui.Style { font: ui.Font.sized(8.0 * s.pal.keys, ui.FACE_SEMIBOLD), color: .Some(col(ink)) })
+                let bx = whites_below.to_f32() * wk - bw * 0.5
+                v.col("b${n}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: bx, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                    v.col("k", ui.Box { w: .Fixed { pt: bw }, h: .Fixed { pt: bh }, align: .Center, justify: .End, style: st }) { mut v =>
+                        v.on_click(Msg.MapNote(n))
+                        if root || member {
+                            v.text("l", note_name(s.p.naming, n), lab)
+                        }
                     }
                 }
             }
@@ -765,6 +1016,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                     }
                 }
             }
+            // With the map on both bellows, the buttons show opening on top and closing below.
+            let kdir = if map_active(s) && s.map_both { DIR_OPEN } else { dir }
             // The two keyboards, as you hold the instrument: left hand on the left.
             v.row("boards", ui.Box { gap: 16.0, align: .Start }) { mut v =>
                 v.col("left", ui.Box { w: .Hug, gap: 6.0, style: card }) { mut v =>
@@ -773,7 +1026,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         v.space()
                         v.text("n", tf(s.p.lang, "{0} botones, bajos y acordes", ["${key_count(s.p.system, HAND_LEFT)}"]), small)
                     }
-                    keyboard(mut v, s, HAND_LEFT, dir)
+                    keyboard(mut v, s, HAND_LEFT, kdir)
                 }
                 v.col("right", ui.Box { w: .Hug, gap: 6.0, style: card }) { mut v =>
                     v.row("h", ui.Box { w: .Fixed { pt: RIGHT_W }, align: .Center }) { mut v =>
@@ -781,8 +1034,11 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         v.space()
                         v.text("n", tf(s.p.lang, "{0} botones, la melodía", ["${key_count(s.p.system, HAND_RIGHT)}"]), small)
                     }
-                    keyboard(mut v, s, HAND_RIGHT, dir)
+                    keyboard(mut v, s, HAND_RIGHT, kdir)
                 }
+            }
+            if s.p.tab == TAB_KEYS {
+                map_card(mut v, s, look, card, h2, body, small, strong, btn_quiet)
             }
             if s.p.tab == TAB_KEYS {
                 v.row("kt", ui.Box { gap: 16.0 }) { mut v =>
@@ -1825,6 +2081,10 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
             sound(m, 0.7, hand)
             s.flash = hand * 1000 + i
             s.flash_kind = 0
+            // With a note on the map, a button moves the map to its own note.
+            if s.p.tab == TAB_KEYS && s.map_mode == MAP_NOTES && s.map_note != NONE {
+                s.map_note = m
+            }
             if s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ && s.p.quiz_kind == 1 && s.quiz_key != NONE && hand == s.p.quiz_hand {
                 let ok = m == s.quiz_midi
                 quiz_score(mut s, ok)
@@ -2044,6 +2304,31 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
         }
         .About => s.about = !s.about
         .Look => s.look_open = !s.look_open
+        .MapMode(i) => s.map_mode = i % MAP_MODES.len()
+        .MapSide(i) => {
+            if i == SIDE_BOTH {
+                s.map_both = true
+            } else {
+                s.map_both = false
+                s.dir = i % 2
+            }
+        }
+        .MapNote(n) => {
+            sound(n, 0.7, if n >= 60 { HAND_RIGHT } else { HAND_LEFT })
+            if s.map_mode == MAP_NOTES { s.map_note = n } else { s.map_root = n % 12 }
+        }
+        .MapRoot(r) => s.map_root = r % 12
+        .MapChord(k) => s.map_chord = k % CHORD_KINDS.len()
+        .MapFamily(f) => {
+            s.map_family = f % SCALE_FAMILIES.len()
+            let ks = scales_in(s.map_family)
+            if ks.len() > 0 { s.map_scale = ks[0] }
+        }
+        .MapScale(k) => s.map_scale = k % SCALE_KINDS.len()
+        .MapClear => {
+            s.map_note = NONE
+            s.map_mode = MAP_NOTES
+        }
         .Theme(i) => s.p = set_theme(s.p, i)
         .ToggleTheme => s.p = toggle_theme(s.p)
         .TextSize(up) => s.p.text_pct = text_step(s.p.text_pct, up)
@@ -2217,4 +2502,11 @@ pub fn main() -> u8 {
             }
         }
     }
+}
+
+test "scale titles go to lower case where the language writes them so" {
+    assert lower_first("Mayor") == "mayor"
+    assert lower_first("Dórica") == "dórica"
+    assert lower_first("") == ""
+    assert lower_first("大调") == "大调"
 }

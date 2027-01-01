@@ -42,6 +42,10 @@ pub struct Pal {
     tint_t: u32
     tint_s: u32
     tint_d: u32
+    // The piano under the note map: ivory and ebony in every theme, with the text on each.
+    key_white: u32
+    key_black: u32
+    on_key_black: u32
     // Text on the pastel octave stickers, which stay light in every theme.
     on_sticker: u32
     // The grille drawn behind the keys, and how strong it is.
@@ -66,6 +70,7 @@ pub fn pal_light() -> Pal {
         open: 0x0064BE, close: 0xC8363A, on_dir: 0xFFFFFF, open_text: 0x005AAB, close_text: 0xB02A2E
         ok_fill: 0x70E093, ok_text: 0x00713E
         tint_t: 0xD6F0DE, tint_s: 0xFCF0C4, tint_d: 0xFAD6D4
+        key_white: 0xFFFDF6, key_black: 0x23211D, on_key_black: 0xF4F0E6
         on_sticker: 0x12161C
         grille: 0x786446, grille_alpha: 0.10
         line: 1.0, fs: 1.0, keys: 1.0, dark: false, high: false
@@ -82,6 +87,7 @@ pub fn pal_dark() -> Pal {
         open: 0x1F6FC8, close: 0xC0392B, on_dir: 0xFFFFFF, open_text: 0x8CC2F7, close_text: 0xFF9489
         ok_fill: 0x5FCB86, ok_text: 0x86E0A6
         tint_t: 0x1F4430, tint_s: 0x4A3F14, tint_d: 0x55282A
+        key_white: 0xE9E4D6, key_black: 0x0E0D0B, on_key_black: 0xF4F0E6
         on_sticker: 0x12161C
         grille: 0xE8DCC0, grille_alpha: 0.07
         line: 1.0, fs: 1.0, keys: 1.0, dark: true, high: false
@@ -98,6 +104,7 @@ pub fn pal_light_high() -> Pal {
         open: 0x004C99, close: 0xA1121A, on_dir: 0xFFFFFF, open_text: 0x004C99, close_text: 0xA1121A
         ok_fill: 0x7FE0A0, ok_text: 0x005A2E
         tint_t: 0xC8F0D4, tint_s: 0xFFF0A8, tint_d: 0xFFD0CC
+        key_white: 0xFFFFFF, key_black: 0x000000, on_key_black: 0xFFFFFF
         on_sticker: 0x000000
         grille: 0x000000, grille_alpha: 0.0
         line: 2.0, fs: 1.0, keys: 1.0, dark: false, high: true
@@ -114,6 +121,7 @@ pub fn pal_dark_high() -> Pal {
         open: 0x0A58B0, close: 0xB0121C, on_dir: 0xFFFFFF, open_text: 0x9CCBFF, close_text: 0xFF9C94
         ok_fill: 0x7FE0A0, ok_text: 0x8CF0B0
         tint_t: 0x0F4024, tint_s: 0x4A3D00, tint_d: 0x5C1010
+        key_white: 0xFFFFFF, key_black: 0x000000, on_key_black: 0xFFFFFF
         on_sticker: 0x000000
         grille: 0xFFFFFF, grille_alpha: 0.0
         line: 2.0, fs: 1.0, keys: 1.0, dark: true, high: true

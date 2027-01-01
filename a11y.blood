@@ -86,6 +86,9 @@ test "every text colour of every theme passes AA on what it sits on" {
         for tint in [p.tint_t, p.tint_s, p.tint_d] {
             assert passes_aa(p.text, tint)
         }
+        assert passes_aa(p.on_sticker, p.key_white)
+        assert passes_aa(p.on_key_black, p.key_black)
+        assert passes_aa(p.on_accent, p.accent)
         for o in 1..7u64 {
             assert passes_aa(p.on_sticker, octave_rgb(o))
         }

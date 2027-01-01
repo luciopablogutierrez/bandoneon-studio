@@ -1,5 +1,29 @@
 es	en	fr	de	zh	ja
+Mapa del teclado	Keyboard map	Carte du clavier	Tastaturkarte	键盘图	鍵盤マップ
+Limpiar	Clear	Effacer	Leeren	清除	クリア
+Tónica	Tonic	Tonique	Grundton	主音	トニック
+Acorde	Chord	Accord	Akkord	和弦	和音
+Escala	Scale	Gamme	Tonleiter	音阶	音階
+Ningún botón da esta nota con este fuelle.	No button gives this note with this bellows.	Aucun bouton ne donne cette note avec ce soufflet.	Kein Knopf gibt diesen Ton mit diesem Balg.	这个风箱方向没有按钮能发出这个音。	この蛇腹の向きではこの音を出すボタンはありません。
+Un botón da esta nota.	One button gives this note.	Un bouton donne cette note.	Ein Knopf gibt diesen Ton.	一个按钮能发出这个音。	この音を出すボタンは1つです。
+{0} botones dan esta nota.	{0} buttons give this note.	{0} boutons donnent cette note.	{0} Knöpfe geben diesen Ton.	{0} 个按钮能发出这个音。	この音を出すボタンは {0} 個です。
+{0} botones tienen estas notas.	{0} buttons have these notes.	{0} boutons ont ces notes.	{0} Knöpfe haben diese Töne.	{0} 个按钮有这些音。	これらの音を持つボタンは {0} 個です。
+Mano izquierda	Left hand	Main gauche	Linke Hand	左手	左手
+Mano derecha	Right hand	Main droite	Rechte Hand	右手	右手
+botón {0}	button {0}	bouton {0}	Knopf {0}	按钮 {0}	ボタン {0}
+⊓ {0} abriendo	⊓ {0} opening	⊓ {0} en ouvrant	⊓ {0} auf Zug	⊓ {0} 拉开	⊓ 開き {0}
+⊔ {0} cerrando	⊔ {0} closing	⊔ {0} en fermant	⊔ {0} auf Druck	⊔ {0} 推合	⊔ 閉じ {0}
+Con los dos sentidos, cada botón muestra arriba su nota abriendo y abajo, con ⊔, la nota cerrando. Azul: la da abriendo; coral: cerrando; azul con borde coral: las dos.	With both directions, each button shows its opening note on top and, with ⊔, its closing note below. Blue: it gives it opening; coral: closing; blue with a coral edge: both.	Avec les deux sens, chaque bouton montre en haut sa note en ouvrant et en bas, avec ⊔, sa note en fermant. Bleu : il la donne en ouvrant ; corail : en fermant ; bleu bordé de corail : les deux.	Bei beiden Richtungen zeigt jeder Knopf oben seinen Ton auf Zug und unten, mit ⊔, den Ton auf Druck. Blau: auf Zug; Koralle: auf Druck; blau mit Korallenrand: beides.	两个方向时，每个按钮上方显示拉开的音，下方带 ⊔ 的是推合的音。蓝色：拉开时有；珊瑚色：推合时有；蓝色加珊瑚色边框：两个方向都有。	両方向のとき、各ボタンの上に開きの音、下に ⊔ 付きで閉じの音を表示します。青：開きで出る、コーラル：閉じで出る、コーラルの縁の青：両方。
+Tocá una tecla del piano para ver todos los botones que dan esa nota, en las dos manos y con los dos sentidos del fuelle. Después, cada botón que toques mueve el mapa a su nota.	Click a piano key to see every button that gives that note, in both hands and both bellows directions. After that, each button you click moves the map to its note.	Cliquez sur une touche du piano pour voir tous les boutons qui donnent cette note, aux deux mains et dans les deux sens du soufflet. Ensuite, chaque bouton que vous touchez déplace la carte vers sa note.	Klicke eine Klaviertaste an, um alle Knöpfe zu sehen, die diesen Ton geben, in beiden Händen und in beiden Balgrichtungen. Danach setzt jeder Knopf, den du anklickst, die Karte auf seinen Ton.	点击一个钢琴键，查看两只手、两个风箱方向上所有能发出这个音的按钮。之后，你点的每个按钮都会把地图移到它的音。	ピアノの鍵盤をクリックすると、両手・蛇腹の両方向でその音を出すボタンがすべて表示されます。その後、クリックしたボタンの音にマップが移ります。
+Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio
+Sonido grabado	Recorded sound	Son enregistré	Aufgenommener Klang	录制音色	録音した音
+Sonido sintético	Synthesized sound	Son synthétique	Synthetischer Klang	合成音色	合成音
+La 442	A 442	La 442	A 442	A 442	A 442
+La 440	A 440	La 440	A 440	A 440	A 440
+Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi
+Volumen {0}	Volume {0}	Volume {0}	Lautstärke {0}	音量 {0}	音量 {0}
 Apariencia	Appearance	Apparence	Darstellung	外观	外観
+Acerca de	About	À propos	Über	关于	このアプリについて
 Cerrar	Close	Fermer	Schließen	关闭	閉じる
 Tema	Theme	Thème	Design	主题	テーマ
 Ahora oscuro, como el sistema.	Dark now, like the system.	Sombre pour l'instant, comme le système.	Jetzt dunkel, wie das System.	现在为深色，与系统一致。	現在はダーク（システムと同じ）。
@@ -12,11 +36,9 @@ Animaciones	Animations	Animations	Animationen	动画	アニメーション
 Ahora reducidas, como pide el sistema.	Reduced now, as the system asks.	Réduites pour l'instant, comme le demande le système.	Jetzt reduziert, wie vom System gewünscht.	现在已减少，按系统要求。	現在は控えめ（システムの設定どおり）。
 Ahora completas, como el sistema.	Full now, like the system.	Complètes pour l'instant, comme le système.	Jetzt vollständig, wie das System.	现在为完整动画，与系统一致。	現在はすべて表示（システムと同じ）。
 Alt+T cambia entre claro y oscuro desde cualquier pantalla. Tab recorre los controles y Espacio los activa.	Alt+T switches between light and dark from any screen. Tab moves through the controls and Space activates them.	Alt+T passe du clair au sombre depuis n'importe quel écran. Tab parcourt les commandes et Espace les active.	Alt+T wechselt auf jedem Bildschirm zwischen hell und dunkel. Tab geht durch die Bedienelemente, die Leertaste löst sie aus.	Alt+T 可在任何界面切换浅色和深色。Tab 在控件间移动，空格键激活。	Alt+T でどの画面からでもライトとダークを切り替えられます。Tab でコントロールを移動し、スペースで実行します。
-Afinador	Tuner	Accordeur	Stimmgerät	调音器	チューナー
 Escuchando mi bandoneón	Listening to my bandoneon	J'écoute mon bandonéon	Ich höre mein Bandoneon	正在听我的班多钮手风琴	自分のバンドネオンを聴いています
 Usar el micrófono	Use the microphone	Utiliser le micro	Mikrofon verwenden	使用麦克风	マイクを使う
-La 442	A 442	La 442	A 442	A 442	A 442
-La 440	A 440	La 440	A 440	A 440	A 440
+Afinador	Tuner	Accordeur	Stimmgerät	调音器	チューナー
 No encontré un micrófono.	No microphone found.	Aucun micro trouvé.	Kein Mikrofon gefunden.	没有找到麦克风。	マイクが見つかりません。
 Tocá una nota larga y pareja: el afinador dice qué nota suena, cuántos cents se aparta y qué botones la tienen.	Play a long, steady note: the tuner tells you which note sounds, how many cents it is off and which buttons have it.	Jouez une note longue et régulière : l'accordeur indique la note, de combien de cents elle s'écarte et quels boutons l'ont.	Spiel einen langen, gleichmäßigen Ton: Das Stimmgerät zeigt, welcher Ton klingt, wie viele Cent er abweicht und welche Knöpfe ihn haben.	演奏一个长而平稳的音：调音器会显示是哪个音、偏差多少音分，以及哪些按钮有这个音。	長く安定した音を弾いてください。チューナーが、鳴っている音、何セントずれているか、その音を持つボタンを示します。
 Tocá una nota…	Play a note…	Jouez une note…	Spiel einen Ton…	请演奏一个音…	音を弾いてください…
@@ -25,12 +47,6 @@ Afinada	In tune	Juste	Gestimmt	音准	合っています
 Baja: le falta altura	Flat: too low	Trop basse	Zu tief	偏低	低い
 Alta: se pasa	Sharp: too high	Trop haute	Zu hoch	偏高	高い
 Los botones verdes tienen esta nota con el fuelle que está marcado arriba.	The green buttons have this note with the bellows shown above.	Les boutons verts ont cette note avec le soufflet indiqué en haut.	Die grünen Knöpfe haben diesen Ton mit der oben angezeigten Balgrichtung.	绿色按钮在上方所示的风箱方向下有这个音。	緑のボタンは、上に表示された蛇腹の向きでこの音を持っています。
-Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio	Bandoneón Studio
-Sonido grabado	Recorded sound	Son enregistré	Aufgenommener Klang	录制音色	録音した音
-Sonido sintético	Synthesized sound	Son synthétique	Synthetischer Klang	合成音色	合成音
-Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi	Do Re Mi
-Volumen {0}	Volume {0}	Volume {0}	Lautstärke {0}	音量 {0}	音量 {0}
-Acerca de	About	À propos	Über	关于	このアプリについて
 Bandoneón Studio {0}	Bandoneón Studio {0}	Bandoneón Studio {0}	Bandoneón Studio {0}	Bandoneón Studio {0}	Bandoneón Studio {0}
 Para aprender el bandoneón de 142 voces: los dos teclados abriendo y cerrando, partituras MusicXML que te muestran qué botón apretar y ejercicios guiados.	For learning the 142-voice bandoneon: both keyboards opening and closing, MusicXML scores that show you which button to press, and guided exercises.	Pour apprendre le bandonéon de 142 voix : les deux claviers en ouvrant et en fermant, des partitions MusicXML qui te montrent quel bouton presser et des exercices guidés.	Zum Lernen des 142-tönigen Bandoneons: beide Manuale auf Zug und auf Druck, MusicXML-Noten, die dir zeigen, welchen Knopf du drücken musst, und geführte Übungen.	学习142音班多钮手风琴：拉开与合上时的两个键盘、标出该按哪个键的 MusicXML 乐谱，以及引导式练习。	142音のバンドネオンを学ぶために：開きと閉じの両方の鍵盤、どのボタンを押すかを示すMusicXML楽譜、ガイド付きの練習。
 Hecho con	Made with	Fait avec	Gemacht mit	用	制作：
@@ -47,9 +63,7 @@ El fuelle cambia en {0} compases.	The bellows change in {0} bars.	Le soufflet ch
 No hay más cambios de fuelle.	No more bellows changes.	Plus de changement de soufflet.	Keine Balgwechsel mehr.	后面没有风箱换向了。	この先、蛇腹の切り替えはありません。
 Tocá el botón de color o la barra espaciadora para cambiar de dirección.	Tap the colored button or press the space bar to change direction.	Touche le bouton coloré ou la barre d’espace pour changer de sens.	Tipp den farbigen Knopf an oder drück die Leertaste, um die Richtung zu wechseln.	点击彩色按钮或按空格键切换方向。	色のボタンかスペースキーで向きを切り替えましょう。
 Octavas	Octaves	Octaves	Oktaven	八度	オクターブ
-Mano izquierda	Left hand	Main gauche	Linke Hand	左手	左手
 {0} botones, bajos y acordes	{0} buttons, basses and chords	{0} boutons, basses et accords	{0} Knöpfe, Bässe und Akkorde	{0}个按键，低音与和弦	{0}ボタン、ベースと和音
-Mano derecha	Right hand	Main droite	Rechte Hand	右手	右手
 {0} botones, la melodía	{0} buttons, the melody	{0} boutons, la mélodie	{0} Knöpfe, die Melodie	{0}个按键，旋律	{0}ボタン、メロディー
 Explorá el teclado	Explore the keyboard	Explore le clavier	Entdecke das Manual	探索键盘	鍵盤を探ってみましょう
 Tocá un botón para escucharlo. Cambiá el fuelle y mirá cómo cambian las notas: cada botón da una nota abriendo y otra cerrando.	Tap a button to hear it. Switch the bellows and watch the notes change: each button gives one note opening and another closing.	Joue un bouton pour l'écouter. Change le soufflet et regarde les notes changer : chaque bouton donne une note en ouvrant et une autre en fermant.	Tipp einen Knopf an, um ihn zu hören. Wechsle den Balg und schau, wie sich die Töne ändern: Jeder Knopf gibt auf Zug einen Ton und auf Druck einen anderen.	点一个按键来听。换风箱方向，看看音怎么变：每个按键拉开时是一个音，合上时是另一个音。	ボタンを押すと音が聞けます。蛇腹の向きを変えて、音がどう変わるか見てみましょう。各ボタンは開きで1つ、閉じで別の音が出ます。
@@ -82,8 +96,6 @@ Otro consejo	Another tip	Autre conseil	Noch ein Tipp	再来一条提示	別の�
 Consejo: {0}	Tip: {0}	Conseil : {0}	Tipp: {0}	提示：{0}	ヒント：{0}
 Tu camino	Your path	Ton parcours	Dein Weg	你的进度	あなたの道のり
 {0} de {1} lecciones terminadas	{0} of {1} lessons finished	{0} leçons terminées sur {1}	{0} von {1} Lektionen abgeschlossen	已完成 {0}/{1} 课	{1}レッスン中{0}レッスン完了
-Tónica	Tonic	Tonique	Grundton	主音	トニック
-Escala	Scale	Gamme	Tonleiter	音阶	音階
 Mano	Hand	Main	Hand	手	手
 Derecha	Right	Droite	Rechts	右	右
 Izquierda	Left	Gauche	Links	左	左
@@ -320,3 +332,11 @@ Automático	Automatic	Automatique	Automatisch	自动	自動
 Como el sistema	Like the system	Comme le système	Wie das System	跟随系统	システムに合わせる
 Reducidas	Reduced	Réduites	Reduziert	减少	控えめ
 Completas	Full	Complètes	Vollständig	完整	すべて
+Notas	Notes	Notes	Töne	音符	音
+Los dos	Both	Les deux	Beide	两个方向	両方
+Menor	Minor	Mineur	Moll	小三和弦	マイナー
+Séptima	Seventh	Septième	Septakkord	属七和弦	セブンス
+Menor con séptima	Minor seventh	Mineur septième	Moll-Septakkord	小七和弦	マイナーセブンス
+Séptima mayor	Major seventh	Septième majeure	Großer Septakkord	大七和弦	メジャーセブンス
+Disminuido	Diminished	Diminué	Vermindert	减三和弦	ディミニッシュ
+Aumentado	Augmented	Augmenté	Übermäßig	增三和弦	オーギュメント
