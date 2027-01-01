@@ -61,6 +61,13 @@ Open a `.musicxml`, `.xml` or compressed `.mxl` file, from the button or by drop
 
 Described [below](#exercises).
 
+### 🧭 Getting around
+
+- **Alt+1**, **Alt+2** and **Alt+3** open Teclado, Partitura and Ejercicios from anywhere; **Alt+T** switches between light and dark.
+- Every card has an **Ocultar** button that folds it down to its title, and **Mostrar** opens it again: the two hands, the keyboard map, *Explorá el teclado* and the tuner. The app remembers which ones you folded.
+- When an exercise uses only one hand, the other one fades and says *No se usa en este ejercicio*.
+- The two hands always take the same space side by side, and the score, the piano of the map and the bar strip are centred in their cards. On long scores the bar strip wraps onto several rows, so every bar number stays readable.
+
 ---
 
 ## Download
@@ -163,7 +170,8 @@ Open **Apariencia** in the top bar to choose:
 - [x] The theme, the text size, high contrast and the motion choice survive a restart (test with an in-memory file system).
 - [x] Reduced motion: the app reads Windows' *Animation effects* setting, and the choice can be forced either way.
 - [x] Every control can be reached with Tab and says what it is. `ui_tests.blood` drives the real interface headless: the top bar, the theme and motion choices (radio buttons with their checked state), high contrast (a switch), A− and A+, volume and language each announce a name and a role. Each bandoneon button says its hand, its note opening and closing, and what it shows now (playing, right, wrong, marked on the map). The piano keys of the map are buttons too. In the find-the-button game a hidden button says only its hand and number.
-- [x] Alt+T and Space checked through the interface's own key handling (a headless tape, not a real keyboard).
+- [x] Alt+T, Alt+1/2/3 and Space checked through the interface's own key handling (a headless tape, not a real keyboard).
+- [x] Each card's Ocultar / Mostrar button names the card it folds ("Ocultar Mano izquierda"), and a folded hand takes its buttons out of the Tab order.
 - [x] The Apariencia controls are the app's own, so they follow the text size and the palette (checked in renders at 100 and 150 %).
 - [ ] Keyboard focus: pkg/ui draws the focus state itself (a pressed fill on the focused control). Its outline width cannot be set from the app, so a 3 px outline is not guaranteed.
 - [ ] Tab reaches only what is on screen: scroll first with the wheel or the scroll bar. pkg/ui has no way for the app to scroll to the focused control yet, and Page Down does not scroll.

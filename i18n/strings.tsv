@@ -1,4 +1,8 @@
 es	en	fr	de	zh	ja
+Mostrar	Show	Afficher	Einblenden	显示	表示
+Ocultar	Hide	Masquer	Ausblenden	隐藏	隠す
+Mostrar {0}	Show {0}	Afficher {0}	{0} einblenden	显示{0}	{0}を表示
+Ocultar {0}	Hide {0}	Masquer {0}	{0} ausblenden	隐藏{0}	{0}を隠す
 Mano izquierda	Left hand	Main gauche	Linke Hand	左手	左手
 Mano derecha	Right hand	Main droite	Rechte Hand	右手	右手
 {0}, botón {1}	{0}, button {1}	{0}, bouton {1}	{0}, Knopf {1}	{0}，按钮 {1}	{0}、ボタン {1}
@@ -86,6 +90,7 @@ El fuelle cambia en {0} compases.	The bellows change in {0} bars.	Le soufflet ch
 No hay más cambios de fuelle.	No more bellows changes.	Plus de changement de soufflet.	Keine Balgwechsel mehr.	后面没有风箱换向了。	この先、蛇腹の切り替えはありません。
 Tocá el botón de color o la barra espaciadora para cambiar de dirección.	Tap the colored button or press the space bar to change direction.	Touche le bouton coloré ou la barre d’espace pour changer de sens.	Tipp den farbigen Knopf an oder drück die Leertaste, um die Richtung zu wechseln.	点击彩色按钮或按空格键切换方向。	色のボタンかスペースキーで向きを切り替えましょう。
 Octavas	Octaves	Octaves	Oktaven	八度	オクターブ
+No se usa en este ejercicio	Not used in this exercise	Pas utilisée dans cet exercice	In dieser Übung nicht benutzt	本练习不用	この練習では使いません
 {0} botones, bajos y acordes	{0} buttons, basses and chords	{0} boutons, basses et accords	{0} Knöpfe, Bässe und Akkorde	{0}个按键，低音与和弦	{0}ボタン、ベースと和音
 {0} botones, la melodía	{0} buttons, the melody	{0} boutons, la mélodie	{0} Knöpfe, die Melodie	{0}个按键，旋律	{0}ボタン、メロディー
 Explorá el teclado	Explore the keyboard	Explore le clavier	Entdecke das Manual	探索键盘	鍵盤を探ってみましょう

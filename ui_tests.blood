@@ -12,6 +12,8 @@ fn tape_on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg>
         .Flip => s.dir = 1 - s.dir
         .Look => s.look_open = !s.look_open
         .MapNote(n) => s.map_note = n
+        .Fold(bit) => s.p.folded = s.p.folded ^ bit
+        .Tab(i) => s.p.tab = i
         _ => {}
     }
     cmds
@@ -111,4 +113,23 @@ test "the MIDI row offers a device, or says none was found" {
     assert any_has(said, "Teclado de prueba, button")
     let none = tab_walk(State { midi_scanned: true }, 200, 1600.0)
     assert any_has(none, "Buscar de nuevo, button")
+}
+
+test "each card folds from a named button, and a folded hand hides its buttons" {
+    let said = tab_walk(State {}, 60, 0.0)
+    assert any_has(said, "Ocultar Mano izquierda, button")
+    assert any_has(said, "Ocultar Mano derecha, button")
+    let shut = tab_walk(State { p: Prefs { folded: FOLD_LEFT } }, 60, 0.0)
+    assert any_has(shut, "Mostrar Mano izquierda, button")
+    assert !any_has(shut, "Mano izquierda: ")
+    assert any_has(shut, "Mano derecha: ")
+}
+
+test "Alt+1, Alt+2 and Alt+3 open the three tabs" {
+    let a = tape_state(State {}, [ui.Input.Move { x: 5.0, y: 5.0 }, ui.Input.Key { key: .Char { ch: 50 }, mods: ui.Mods { opt: true } }])
+    assert a.p.tab == TAB_SCORE
+    let b = tape_state(State {}, [ui.Input.Move { x: 5.0, y: 5.0 }, ui.Input.Key { key: .Char { ch: 51 }, mods: ui.Mods { opt: true } }])
+    assert b.p.tab == TAB_EX
+    let c = tape_state(State { p: Prefs { tab: TAB_EX } }, [ui.Input.Move { x: 5.0, y: 5.0 }, ui.Input.Key { key: .Char { ch: 49 }, mods: ui.Mods { opt: true } }])
+    assert c.p.tab == TAB_KEYS
 }

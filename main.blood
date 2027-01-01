@@ -14,6 +14,13 @@ const EX_HARMONY: u64 = 3
 const EX_QUIZ: u64 = 4
 
 const BTN: f32 = 44.0
+
+// Cards that can be folded down to their title; Prefs.folded keeps one bit per card.
+const FOLD_LEFT: u64 = 1
+const FOLD_RIGHT: u64 = 2
+const FOLD_MAP: u64 = 4
+const FOLD_EXPLORE: u64 = 8
+const FOLD_TUNER: u64 = 16
 const TICK: std.time.Duration = std.time.Duration { ns: 16000000 }
 const MIC_POLL: std.time.Duration = std.time.Duration { ns: 60000000 }
 // How often the app asks the system whether it turned dark or asked for fewer animations.
@@ -120,6 +127,7 @@ pub enum Msg {
     Motion(u64)
     LookPoll
     MidiDevice
+    Fold(u64)
     MidiScan
     MidiPoll(u64)
     // The note map (map.blood).
@@ -284,6 +292,17 @@ fn segs(mut v: ui.View<Msg>, key: str, labels: [str], choice: u64, look: SegLook
 
 fn row_label(mut v: ui.View<Msg>, text: str, st: ui.StyleId) {
     v.col("l", ui.Box { w: .Fixed { pt: 120.0 } }) { mut v => v.text("t", text, st) }
+}
+
+fn folded(s: State, bit: u64) -> bool {
+    s.p.folded & bit != 0
+}
+
+/// The Ocultar / Mostrar button in a card's title row; it names the card for screen readers.
+fn fold_btn(mut v: ui.View<Msg>, s: State, bit: u64, name: str, st: ui.StyleId) {
+    let f = folded(s, bit)
+    v.button_styled("fold", t(s.p.lang, if f { "Mostrar" } else { "Ocultar" }), st, Msg.Fold(bit))
+    v.describe_label(tf(s.p.lang, if f { "Mostrar {0}" } else { "Ocultar {0}" }, [t(s.p.lang, name)]))
 }
 
 fn row_label_w(mut v: ui.View<Msg>, text: str, st: ui.StyleId, w: f32) {
@@ -616,7 +635,9 @@ fn map_card(mut v: ui.View<Msg>, s: State, look: SegLook, card: ui.StyleId, h2: 
             if on {
                 v.button_styled("clr", t(s.p.lang, "Limpiar"), btn_quiet, Msg.MapClear)
             }
+            fold_btn(mut v, s, FOLD_MAP, "Mapa del teclado", btn_quiet)
         }
+        if !folded(s, FOLD_MAP) {
         if s.map_mode != MAP_NOTES {
             let roots: Vec<str> = []
             for r in 0..12u64 { roots.push(pc_name(s.p.naming, r, false)) }
@@ -716,7 +737,11 @@ fn map_card(mut v: ui.View<Msg>, s: State, look: SegLook, card: ui.StyleId, h2: 
         } else {
             v.text("hint", t(s.p.lang, "Tocá una tecla del piano para ver todos los botones que dan esa nota, en las dos manos y con los dos sentidos del fuelle. Después, cada botón que toques mueve el mapa a su nota."), body)
         }
-        piano(mut v, s, pcs)
+        // Centred, so the piano sits evenly inside the full-width card.
+        v.row("pw", ui.Box { w: .Fill, justify: .Center }) { mut v =>
+            piano(mut v, s, pcs)
+        }
+        }
     }
 }
 
@@ -904,14 +929,20 @@ fn tuner_card(mut v: ui.View<Msg>, s: State, card: ui.StyleId, h2: ui.StyleId, b
     let seg_far = v.style(ui.Style { bg: .Some(col(s.pal.accent)), ..seg })
     // Past 100 % text the microphone button gets its own line, so the card keeps its width.
     let mic_label = t(s.p.lang, if s.mic_on { "Escuchando mi bandoneón" } else { "Usar el micrófono" })
-    v.col("tuner", ui.Box { w: .Fixed { pt: 480.0 }, gap: 12.0, style: card }) { mut v =>
+    // Beside the keyboard options it matches their height; below them it spans the page.
+    let beside = s.pal.fs <= 1.1
+    let stretch = beside && !folded(s, FOLD_TUNER) && !folded(s, FOLD_EXPLORE)
+    v.col("tuner", ui.Box { w: if beside { .Fixed { pt: 480.0 } } else { .Fill }, h: if stretch { .Fill } else { .Hug }, gap: 12.0, style: card }) { mut v =>
         v.row("h", ui.Box { gap: 12.0, align: .Center }) { mut v =>
             v.text("t", t(s.p.lang, "Afinador"), h2)
             if s.pal.fs <= 1.0 {
                 v.button_styled("mic", mic_label.clone(), if s.mic_on { btn_on } else { btn_quiet }, Msg.Mic)
             }
             v.text("a", t(s.p.lang, if s.p.a4 == 1 { "La 442" } else { "La 440" }), small)
+            v.space()
+            fold_btn(mut v, s, FOLD_TUNER, "Afinador", btn_quiet)
         }
+        if !folded(s, FOLD_TUNER) {
         if s.pal.fs > 1.0 {
             v.row("m", ui.Box { w: .Hug }) { mut v =>
                 v.button_styled("mic", mic_label.clone(), if s.mic_on { btn_on } else { btn_quiet }, Msg.Mic)
@@ -944,6 +975,7 @@ fn tuner_card(mut v: ui.View<Msg>, s: State, card: ui.StyleId, h2: ui.StyleId, b
                 }
             }
             v.text("k", t(s.p.lang, "Los botones verdes tienen esta nota con el fuelle que está marcado arriba."), small)
+        }
         }
     }
 }
@@ -988,6 +1020,10 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         // Alt+T switches between light and dark, from anywhere.
         v.key(.Char { ch: 116 }, ui.Mods { opt: true }, Msg.ToggleTheme)
         v.key(.Char { ch: 84 }, ui.Mods { opt: true, shift: true }, Msg.ToggleTheme)
+        // Alt+1, Alt+2 and Alt+3 open Teclado, Partitura and Ejercicios.
+        v.key(.Char { ch: 49 }, ui.Mods { opt: true }, Msg.Tab(TAB_KEYS))
+        v.key(.Char { ch: 50 }, ui.Mods { opt: true }, Msg.Tab(TAB_SCORE))
+        v.key(.Char { ch: 51 }, ui.Mods { opt: true }, Msg.Tab(TAB_EX))
         if s.p.pc_hand > 0 {
             let pc_hand = s.p.pc_hand - 1
             let pc = pc_map(s.p.system, pc_hand)
@@ -1082,22 +1118,29 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             // With the map on both bellows, the buttons show opening on top and closing below.
             let kdir = if map_active(s) && s.map_both { DIR_OPEN } else { dir }
             // The two keyboards, as you hold the instrument: left hand on the left.
-            v.row("boards", ui.Box { gap: 16.0, align: .Start }) { mut v =>
-                v.col("left", ui.Box { w: .Hug, gap: 6.0, style: card }) { mut v =>
-                    v.row("h", ui.Box { w: .Fixed { pt: LEFT_W }, align: .Center }) { mut v =>
-                        v.text("t", t(s.p.lang, "Mano izquierda"), h2)
-                        v.space()
-                        v.text("n", tf(s.p.lang, "{0} botones, bajos y acordes", ["${key_count(s.p.system, HAND_LEFT)}"]), small)
+            // Both cards share the row's width and height, so the two hands sit symmetric and
+            // line up with the full-width cards below; each chart is centred in its card.
+            v.row("boards", ui.Box { w: .Fill, gap: 16.0 }) { mut v =>
+                // Open cards share the row's height; a folded one keeps only its title.
+                let both_open = !folded(s, FOLD_LEFT) && !folded(s, FOLD_RIGHT)
+                for hand in [HAND_LEFT, HAND_RIGHT] {
+                    let bit = if hand == HAND_LEFT { FOLD_LEFT } else { FOLD_RIGHT }
+                    let name = if hand == HAND_LEFT { "Mano izquierda" } else { "Mano derecha" }
+                    let unused = s.focus != NONE && s.focus != hand
+                    let note = if unused { t(s.p.lang, "No se usa en este ejercicio") } else if hand == HAND_LEFT { tf(s.p.lang, "{0} botones, bajos y acordes", ["${key_count(s.p.system, HAND_LEFT)}"]) } else { tf(s.p.lang, "{0} botones, la melodía", ["${key_count(s.p.system, HAND_RIGHT)}"]) }
+                    v.col("hand${hand}", ui.Box { w: .Fill, h: if both_open { .Fill } else { .Hug }, gap: 6.0, style: card }) { mut v =>
+                        v.row("h", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                            v.text("t", t(s.p.lang, name), h2)
+                            v.space()
+                            v.text("n", note, small)
+                            fold_btn(mut v, s, bit, name, btn_quiet)
+                        }
+                        if !folded(s, bit) {
+                            v.col("c", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                                keyboard(mut v, s, hand, kdir)
+                            }
+                        }
                     }
-                    keyboard(mut v, s, HAND_LEFT, kdir)
-                }
-                v.col("right", ui.Box { w: .Hug, gap: 6.0, style: card }) { mut v =>
-                    v.row("h", ui.Box { w: .Fixed { pt: RIGHT_W }, align: .Center }) { mut v =>
-                        v.text("t", t(s.p.lang, "Mano derecha"), h2)
-                        v.space()
-                        v.text("n", tf(s.p.lang, "{0} botones, la melodía", ["${key_count(s.p.system, HAND_RIGHT)}"]), small)
-                    }
-                    keyboard(mut v, s, HAND_RIGHT, kdir)
                 }
             }
             if s.p.tab == TAB_KEYS {
@@ -1106,7 +1149,12 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             if s.p.tab == TAB_KEYS {
                 v.row("kt", ui.Box { gap: 16.0 }) { mut v =>
                 v.col("keys", ui.Box { w: .Fill, gap: 12.0, style: card }) { mut v =>
-                    v.text("t", t(s.p.lang, "Explorá el teclado"), h2)
+                    v.row("h", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                        v.text("t", t(s.p.lang, "Explorá el teclado"), h2)
+                        v.space()
+                        fold_btn(mut v, s, FOLD_EXPLORE, "Explorá el teclado", btn_quiet)
+                    }
+                    if !folded(s, FOLD_EXPLORE) {
                     v.text("d", t(s.p.lang, "Tocá un botón para escucharlo. Cambiá el fuelle y mirá cómo cambian las notas: cada botón da una nota abriendo y otra cerrando."), body)
                     v.row("r1", ui.Box { gap: 12.0, align: .Center }) { mut v =>
                         row_label(mut v, t(s.p.lang, "En los botones"), small)
@@ -1146,6 +1194,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         v.text("midih", t(s.p.lang, "Cada nota que toques en el teclado MIDI suena y se ilumina en el botón que la da, con el fuelle actual si se puede. También responde el cuestionario y la práctica con espera."), small)
                     }
                     v.text("tip", t(s.p.lang, "Consejo: los botones que no muestran una segunda nota suenan igual en los dos sentidos."), small)
+                    }
                 }
                 if s.pal.fs <= 1.1 { tuner_card(mut v, s, card, h2, body, small, btn_on, btn_quiet) }
                 }
@@ -1196,7 +1245,9 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         exercises_panel(mut v, s, look, btn_quiet, btn_on, body, small, strong, good, bad, h2)
                     }
                     if s.tl.bars.len() > 0 && !(s.p.tab == TAB_EX && s.p.ex_kind == EX_QUIZ) {
-                        staff_view(mut v, s, small)
+                        v.col("staffc", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                            staff_view(mut v, s, small)
+                        }
                         transport(mut v, s, look, btn_primary, btn_quiet, btn_on, small, strong, good)
                     }
                 }
@@ -1313,16 +1364,17 @@ fn progress_row(mut v: ui.View<Msg>, s: State, small: ui.StyleId, strong: ui.Sty
     let streak = shown_streak(s.p, today)
     let bar_on = v.style(ui.Style { bg: .Some(col(s.pal.ok_fill)), radius: 3.0 })
     let bar_off = v.style(ui.Style { bg: .Some(col(s.pal.sunken)), radius: 3.0 })
-    v.row("prog", ui.Box { gap: 18.0, align: .End }) { mut v =>
-        v.col("st", ui.Box { gap: 2.0 }) { mut v =>
+    // Four equal columns: streak, today, this week, the last seven days.
+    v.row("prog", ui.Box { w: .Fill, gap: 18.0, align: .End }) { mut v =>
+        v.col("st", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
             v.text("a", if streak == 1 { t(s.p.lang, "1 día seguido") } else { tf(s.p.lang, "{0} días seguidos", ["${streak}"]) }, strong)
             v.text("b", t(s.p.lang, "racha"), small)
         }
-        v.col("td", ui.Box { gap: 2.0 }) { mut v =>
+        v.col("td", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
             v.text("a", tf(s.p.lang, "{0} min", ["${day_minutes(q.week, 0)}"]), strong)
             v.text("b", t(s.p.lang, "hoy"), small)
         }
-        v.col("wk", ui.Box { gap: 2.0 }) { mut v =>
+        v.col("wk", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
             v.text("a", tf(s.p.lang, "{0} min", ["${week_total(s.p, today)}"]), strong)
             v.text("b", t(s.p.lang, "esta semana"), small)
         }
@@ -1330,15 +1382,17 @@ fn progress_row(mut v: ui.View<Msg>, s: State, small: ui.StyleId, strong: ui.Sty
         for i in 0..7u64 {
             most = std.num.max(most, day_minutes(q.week, i))
         }
-        v.row("days", ui.Box { gap: 4.0, align: .End }) { mut v =>
-            for k in 0..7u64 {
-                let i = 6 - k
-                let m = day_minutes(q.week, i)
-                let h = 4.0 + 30.0 * m.to_f32() / most.to_f32()
-                v.col("d${k}", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: h }, style: if m > 0 { bar_on } else { bar_off } }) { mut v => }
+        v.col("dw", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            v.row("days", ui.Box { w: .Hug, gap: 4.0, align: .End }) { mut v =>
+                for k in 0..7u64 {
+                    let i = 6 - k
+                    let m = day_minutes(q.week, i)
+                    let h = 4.0 + 30.0 * m.to_f32() / most.to_f32()
+                    v.col("d${k}", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: h }, style: if m > 0 { bar_on } else { bar_off } }) { mut v => }
+                }
             }
+            v.text("dl", t(s.p.lang, "últimos 7 días"), small)
         }
-        v.text("dl", t(s.p.lang, "últimos 7 días"), small)
     }
 }
 
@@ -1592,18 +1646,24 @@ fn transport(mut v: ui.View<Msg>, s: State, look: SegLook, btn_primary: ui.Style
         v.text("fin", t(s.p.lang, "¡Terminaste! Volvé a empezar o subí la velocidad."), good)
     }
     // The bars: click a number to go there, the mark under it to turn the bellows.
-    v.scroll("bars", ui.Box { h: .Hug }) { mut v =>
-        v.row("cells", ui.Box { w: .Hug, gap: 4.0, align: .Start }) { mut v =>
-            for b in 0..s.tl.bars.len() {
-                let d = if b < s.dirs.len() { s.dirs[b] } else { DIR_OPEN }
-                let now = b == cur_bar
-                let in_loop = s.loop_on && b >= s.loop_a && b <= s.loop_b
-                let num_st = v.style(ui.Style { bg: .Some(if now { col(s.pal.accent) } else if in_loop { col(s.pal.sunken) } else { col(s.pal.bar) }), hover_bg: .Some(col(s.pal.sunken)), color: .Some(col(if now { s.pal.on_accent } else { s.pal.text })), ..cell })
-                let dir_st = v.style(ui.Style { bg: .Some(dir_color(s.pal, d)), hover_bg: .Some(dir_color(s.pal, d).mix_srgb(col(s.pal.on_dir), 0.2)), color: .Some(col(s.pal.on_dir)), ..cell })
-                v.col("b${b}", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
-                    let label = if b < s.bar_names.len() { s.bar_names[b].clone() } else { "${b + 1}" }
-                    v.button_styled("n", t(s.p.lang, label), num_st, Msg.Seek(b))
-                    v.button_styled("d", t(s.p.lang, dir_mark(d)), dir_st, Msg.FlipBar(b))
+    // The bars wrap onto rows, so every number stays readable on long scores.
+    let per_row = std.num.max(1.0, std.f32.floor(34.0 / s.pal.fs)).to_u64()
+    let n_bars = s.tl.bars.len()
+    let n_rows = (n_bars + per_row - 1) / per_row
+    v.col("bars", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+        for r in 0..n_rows {
+            v.row("cells${r}", ui.Box { w: .Hug, gap: 4.0, align: .Start }) { mut v =>
+                for b in r * per_row..std.num.min((r + 1) * per_row, n_bars) {
+                    let d = if b < s.dirs.len() { s.dirs[b] } else { DIR_OPEN }
+                    let now = b == cur_bar
+                    let in_loop = s.loop_on && b >= s.loop_a && b <= s.loop_b
+                    let num_st = v.style(ui.Style { bg: .Some(if now { col(s.pal.accent) } else if in_loop { col(s.pal.sunken) } else { col(s.pal.bar) }), hover_bg: .Some(col(s.pal.sunken)), color: .Some(col(if now { s.pal.on_accent } else { s.pal.text })), ..cell })
+                    let dir_st = v.style(ui.Style { bg: .Some(dir_color(s.pal, d)), hover_bg: .Some(dir_color(s.pal, d).mix_srgb(col(s.pal.on_dir), 0.2)), color: .Some(col(s.pal.on_dir)), ..cell })
+                    v.col("b${b}", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
+                        let label = if b < s.bar_names.len() { s.bar_names[b].clone() } else { "${b + 1}" }
+                        v.button_styled("n", t(s.p.lang, label), num_st, Msg.Seek(b))
+                        v.button_styled("d", t(s.p.lang, dir_mark(d)), dir_st, Msg.FlipBar(b))
+                    }
                 }
             }
         }
@@ -2047,7 +2107,10 @@ fn load_exercise(mut s: State) needs { Bando } {
 
 fn load_part(mut s: State) needs { Bando } {
     if s.part >= s.score.parts.len() {
+        // No score yet: nothing left from an exercise (a dimmed hand, fingers) may stay.
         load(mut s, Timeline.empty(), [], [], "")
+        s.focus = NONE
+        s.fingers = false
         return
     }
     let part = s.score.parts[s.part].clone()
@@ -2452,6 +2515,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
         .HighContrast => s.p.high_contrast = !s.p.high_contrast
         .Motion(i) => s.p.motion = i % MOTION_NAMES.len()
         .MidiScan => midi_scan(mut s)
+        .Fold(bit) => s.p.folded = s.p.folded ^ bit
         .MidiDevice => {
             // Off, then each input in turn, then off again.
             if !s.midi_scanned {

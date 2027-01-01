@@ -12,6 +12,8 @@ pub struct Prefs {
     speed: u64 = 100
     metro: bool = false
     practice: u64 = 0
+    // Folded cards, one bit each (see FOLD_* in main.blood).
+    folded: u64 = 0
     ex_kind: u64 = 0
     lesson: u64 = 0
     scale_root: u64 = 0
@@ -70,6 +72,7 @@ pub fn sanitize(p: Prefs) -> Prefs {
         speed: std.num.clamp(p.speed, 30, 150)
         metro: p.metro
         practice: p.practice % 3
+        folded: p.folded % 32
         ex_kind: p.ex_kind % 5
         lesson: p.lesson % lessons().len()
         scale_root: p.scale_root % 12
