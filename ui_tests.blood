@@ -19,6 +19,17 @@ fn tape_on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg>
     cmds
 }
 
+/// tape_on plus the page keys, which only ask run_app (here page_scroll) to move the page.
+fn on_keys(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .ScrollTo(k) => s.scroll_req = k
+        .ScrollPage(d) => s.scroll_pages = s.scroll_pages + if d { 1 } else { -1 }
+        .ScrollLine(d) => s.scroll_lines = s.scroll_lines + if d { 1 } else { -1 }
+        _ => {}
+    }
+    cmds
+}
+
 /// Runs the inputs and returns the state after them.
 fn tape_state(st0: State, steps: Vec<ui.Input>) -> State {
     let scene = ui.Scene.new<Msg>(1240.0, 900.0)
@@ -44,6 +55,28 @@ fn tab_walk(st0: State, n: u64, wheel: f32) -> Vec<str> {
         out.push(scene.a11y.speak(scene.focused()))
     }
     out
+}
+
+/// Like tab_walk, but the app's own page_scroll runs between presses, as run_app does, so
+/// the page follows the focus with no wheel at all.
+fn tab_walk_follow(st0: State, n: u64) -> (Vec<str>, f32) {
+    let scene = ui.Scene.new<Msg>(1240.0, 900.0)
+    let st = st0.clone()
+    let shell = ui.FakeShell {}
+    let first = ui.Tape { steps: [ui.Input.Move { x: 600.0, y: 600.0 }, ui.Input.Move { x: 601.0, y: 600.0 }] }
+    let _ = first.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, tape_on)
+    let out: Vec<str> = []
+    let most: f32 = 0.0
+    for _k in 0..n {
+        let tab = ui.Tape { steps: [ui.Input.Key { key: .Tab }] }
+        let _ = tab.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, tape_on)
+        page_scroll(mut scene, mut st)
+        let redraw = ui.Tape { steps: [ui.Input.Move { x: 602.0, y: 600.0 }] }
+        let _ = redraw.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, tape_on)
+        most = std.num.max(most, st.page_at)
+        out.push(scene.a11y.speak(scene.focused()))
+    }
+    (out, most)
 }
 
 fn any_has(said: Vec<str>, part: str) -> bool {
@@ -123,6 +156,11 @@ test "each card folds from a named button, and a folded hand hides its buttons" 
     assert any_has(shut, "Mostrar Mano izquierda, button")
     assert !any_has(shut, "Mano izquierda: ")
     assert any_has(shut, "Mano derecha: ")
+    // The main card and Apariencia fold too.
+    let (score, _) = tab_walk_follow(State { p: Prefs { tab: TAB_SCORE } }, 120)
+    assert any_has(score, "Ocultar Partitura, button")
+    let look = tab_walk(State { look_open: true }, 40, 0.0)
+    assert any_has(look, "Ocultar Apariencia, button")
 }
 
 test "Alt+1, Alt+2 and Alt+3 open the three tabs" {
@@ -132,4 +170,33 @@ test "Alt+1, Alt+2 and Alt+3 open the three tabs" {
     assert b.p.tab == TAB_EX
     let c = tape_state(State { p: Prefs { tab: TAB_EX } }, [ui.Input.Move { x: 5.0, y: 5.0 }, ui.Input.Key { key: .Char { ch: 49 }, mods: ui.Mods { opt: true } }])
     assert c.p.tab == TAB_KEYS
+}
+
+test "the page knows how far it scrolls, and Tab brings the focused control into view" {
+    let scene = ui.Scene.new<Msg>(1240.0, 900.0)
+    let st = State {}
+    let shell = ui.FakeShell {}
+    let tape = ui.Tape { steps: [ui.Input.Move { x: 600.0, y: 600.0 }, ui.Input.Move { x: 601.0, y: 600.0 }] }
+    let _ = tape.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, tape_on)
+    page_scroll(mut scene, mut st)
+    assert st.page_limit > 100.0
+    assert st.page_view > 100.0
+    // Page Down, the down arrow and End move the page; Home goes back to the top.
+    let keys = ui.Tape { steps: [ui.Input.Key { key: .PageDown }] }
+    let _ = keys.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, on_keys)
+    page_scroll(mut scene, mut st)
+    assert st.page_at > 100.0
+    let before = st.page_at
+    let down = ui.Tape { steps: [ui.Input.Key { key: .Down }] }
+    let _ = down.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, on_keys)
+    page_scroll(mut scene, mut st)
+    assert st.page_at > before || st.page_at == st.page_limit
+    let home = ui.Tape { steps: [ui.Input.Key { key: .Home }] }
+    let _ = home.run_with(mut scene, mut st, mut shell, ui.OutlineText {}, draw, on_keys)
+    page_scroll(mut scene, mut st)
+    assert st.page_at == 0.0
+    // With the page following the focus, Tab alone gets down to the piano of the map.
+    let (said, most) = tab_walk_follow(State { map_note: 60 }, 200)
+    assert most > 0.0
+    assert any_has(said, "Tecla Do4 del piano. Elegida, button")
 }

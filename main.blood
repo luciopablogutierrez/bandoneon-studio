@@ -21,6 +21,10 @@ const FOLD_RIGHT: u64 = 2
 const FOLD_MAP: u64 = 4
 const FOLD_EXPLORE: u64 = 8
 const FOLD_TUNER: u64 = 16
+const FOLD_LOOK: u64 = 32
+const FOLD_MAIN: u64 = 64
+// The scroll bar's track is split in this many click targets, top to bottom.
+const SCROLL_STEPS: u64 = 24
 const TICK: std.time.Duration = std.time.Duration { ns: 16000000 }
 const MIC_POLL: std.time.Duration = std.time.Duration { ns: 60000000 }
 // How often the app asks the system whether it turned dark or asked for fewer animations.
@@ -128,6 +132,9 @@ pub enum Msg {
     LookPoll
     MidiDevice
     Fold(u64)
+    ScrollTo(u64)
+    ScrollPage(bool)
+    ScrollLine(bool)
     MidiScan
     MidiPoll(u64)
     // The note map (map.blood).
@@ -227,6 +234,15 @@ pub struct State {
     midi_names: Vec<str> = []
     midi_scanned: bool = false
     midi_gen: u64 = 0
+    // The page's scroll, read from the scene before each frame (for the scroll bar), and the
+    // scroll the app asks for: a spot on the track (0..SCROLL_STEPS) or whole pages.
+    page_at: f32 = 0.0
+    page_limit: f32 = 0.0
+    page_view: f32 = 0.0
+    scroll_req: u64 = 999
+    scroll_pages: i64 = 0
+    scroll_lines: i64 = 0
+    revealed: u64 = 0
     quiz_result: u64 = 0
     quiz_ok: u64 = 0
     quiz_total: u64 = 0
@@ -857,15 +873,17 @@ fn top_settings(mut v: ui.View<Msg>, s: State, quiet: ui.StyleId, on: ui.StyleId
 // ---- Appearance ---------------------------------------------------------------------------
 
 /// The appearance panel: theme, text size, high contrast and animations. The radio groups and
-/// the switch come from ui.kit, so they carry their role and state for screen readers and work
-/// with Tab, the arrows and Space.
+/// the switch are the app's own controls, described for screen readers (radio, switch), and
+/// work with Tab and Space.
 fn look_panel(mut v: ui.View<Msg>, s: State, look: SegLook, card: ui.StyleId, h2: ui.StyleId, body: ui.StyleId, small: ui.StyleId, strong: ui.StyleId, btn_quiet: ui.StyleId, btn_on: ui.StyleId) {
     v.col("look", ui.Box { gap: 12.0, style: card }) { mut v =>
         v.row("t", ui.Box { gap: 12.0, align: .Center }) { mut v =>
             v.text("n", t(s.p.lang, "Apariencia"), h2)
             v.space()
+            fold_btn(mut v, s, FOLD_LOOK, "Apariencia", btn_quiet)
             v.button_styled("x", t(s.p.lang, "Cerrar"), btn_quiet, Msg.Look)
         }
+        if !folded(s, FOLD_LOOK) {
         v.row("theme", ui.Box { gap: 12.0 }) { mut v =>
             row_label_top(mut v, t(s.p.lang, "Tema"), strong, 120.0 * s.pal.fs)
             v.col("c", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
@@ -901,6 +919,7 @@ fn look_panel(mut v: ui.View<Msg>, s: State, look: SegLook, card: ui.StyleId, h2
             }
         }
         v.text("k", t(s.p.lang, "Alt+T cambia entre claro y oscuro desde cualquier pantalla. Tab recorre los controles y Espacio los activa."), small)
+        }
     }
 }
 
@@ -1024,6 +1043,14 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.key(.Char { ch: 49 }, ui.Mods { opt: true }, Msg.Tab(TAB_KEYS))
         v.key(.Char { ch: 50 }, ui.Mods { opt: true }, Msg.Tab(TAB_SCORE))
         v.key(.Char { ch: 51 }, ui.Mods { opt: true }, Msg.Tab(TAB_EX))
+        // Page Down / Page Up move a page; Home and End go to the top and the bottom.
+        v.key(.PageDown, ui.Mods {}, Msg.ScrollPage(true))
+        v.key(.PageUp, ui.Mods {}, Msg.ScrollPage(false))
+        v.key(.Home, ui.Mods {}, Msg.ScrollTo(0))
+        v.key(.End, ui.Mods {}, Msg.ScrollTo(SCROLL_STEPS))
+        // The up and down arrows move the page a little, like the mouse wheel.
+        v.key(.Down, ui.Mods {}, Msg.ScrollLine(true))
+        v.key(.Up, ui.Mods {}, Msg.ScrollLine(false))
         if s.p.pc_hand > 0 {
             let pc_hand = s.p.pc_hand - 1
             let pc = pc_map(s.p.system, pc_hand)
@@ -1060,7 +1087,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             }
         }
         v.col("rule", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { mut _v => }
-        v.scroll("page", ui.Box { h: .Fill, style: page_style }) { mut v =>
+        v.row("pagerow", ui.Box { h: .Fill }) { mut v =>
+        v.scroll("page", ui.Box { w: .Fill, h: .Fill, style: page_style }) { mut v =>
         v.col("root", ui.Box { gap: 16.0 }) { mut v =>
             if s.look_open {
                 look_panel(mut v, s, look, card, h2, body, small, strong, btn_quiet, btn_on)
@@ -1202,6 +1230,13 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 if s.pal.fs > 1.1 { tuner_card(mut v, s, card, h2, body, small, btn_on, btn_quiet) }
             } else {
                 v.col("player", ui.Box { gap: 12.0, style: card }) { mut v =>
+                    let main_name = if s.p.tab == TAB_SCORE { "Partitura" } else { "Ejercicios" }
+                    v.row("fh", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                        v.text("t", t(s.p.lang, main_name), h2)
+                        v.space()
+                        fold_btn(mut v, s, FOLD_MAIN, main_name, btn_quiet)
+                    }
+                    if !folded(s, FOLD_MAIN) {
                     if s.p.tab == TAB_SCORE {
                         v.row("file", ui.Box { gap: 12.0, align: .Center }) { mut v =>
                             v.button_styled("open", t(s.p.lang, "Abrir partitura…"), btn_primary, Msg.Open)
@@ -1250,10 +1285,33 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         }
                         transport(mut v, s, look, btn_primary, btn_quiet, btn_on, small, strong, good)
                     }
+                    }
                 }
             }
             if s.prefs_failed {
                 v.text("pf", t(s.p.lang, "No se pudieron guardar las preferencias."), small)
+            }
+        }
+        }
+        // Our own scroll bar: pkg/ui draws none. The thumb shows where the page is; a click on
+        // the track jumps there (run_app applies it, since only the scene can scroll).
+        if s.page_limit > 0.5 && s.page_view > 0.0 {
+            let track_h = s.page_view
+            let thumb_h = std.num.max(40.0, track_h * s.page_view / (s.page_view + s.page_limit))
+            let top = (track_h - thumb_h) * std.num.min(1.0, std.num.max(0.0, s.page_at / s.page_limit))
+            let track = v.style(ui.Style { bg: .Some(col(s.pal.bar)) })
+            let thumb = v.style(ui.Style { bg: .Some(col(s.pal.muted)), radius: 5.0 })
+            v.stack("sb", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fill, style: track }) { mut v =>
+                v.col("tw", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 3.0, top: top, right: 3.0, bottom: 0.0, specified: true } }) { mut v =>
+                    v.col("thumb", ui.Box { w: .Fill, h: .Fixed { pt: thumb_h }, style: thumb }) { mut _v => }
+                }
+                v.col("hits", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                    for k in 0..SCROLL_STEPS + 1 {
+                        v.col("k${k}", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                            v.on_click(Msg.ScrollTo(k))
+                        }
+                    }
+                }
             }
         }
         }
@@ -2516,6 +2574,9 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
         .Motion(i) => s.p.motion = i % MOTION_NAMES.len()
         .MidiScan => midi_scan(mut s)
         .Fold(bit) => s.p.folded = s.p.folded ^ bit
+        .ScrollTo(k) => s.scroll_req = std.num.min(k, SCROLL_STEPS)
+        .ScrollPage(down) => s.scroll_pages = s.scroll_pages + if down { 1 } else { -1 }
+        .ScrollLine(down) => s.scroll_lines = s.scroll_lines + if down { 1 } else { -1 }
         .MidiDevice => {
             // Off, then each input in turn, then off again.
             if !s.midi_scanned {
@@ -2640,6 +2701,64 @@ fn let_stop(mut s: State) needs { Bando } {
 
 // The event loop of ui.run, written out so that the window is at hand between messages: the
 // engraved score page is a picture, and pictures are uploaded through the window.
+/// The page's scroll: reads where it is for the scroll bar, applies what the app asked for
+/// (a spot on the track, whole pages), and brings the focused control into view when Tab
+/// moves the focus off screen. pkg/ui does the last only for text fields on iOS.
+fn page_scroll(mut w: ui.Scene<Msg>, mut st: State) {
+    let decl = w.slab.v.decl
+    let laid = w.slab.laid.target
+    let n = std.num.min(decl.len(), laid.len())
+    let page: u64 = NONE
+    for i in 0..n {
+        if decl.kind[i] is .Scroll {
+            page = i
+            break
+        }
+    }
+    if page == NONE { return }
+    let view = laid[page]
+    let view_h = ui.engine.scroll_viewport_h(decl, page, view)
+    if view_h <= 0.0 { return }
+    let limit = ui.nonneg_f32(ui.engine.content_h_laid(decl, page, laid) - view_h)
+    let id = decl.id[page]
+    let at = w.eph.scroll_at(id, w.now_ns).x
+    let to = at
+    if st.scroll_req != NONE {
+        to = limit * st.scroll_req.to_f32() / SCROLL_STEPS.to_f32()
+        st.scroll_req = NONE
+    }
+    if st.scroll_lines != 0 {
+        to = to + st.scroll_lines.to_f32() * 60.0
+        st.scroll_lines = 0
+    }
+    if st.scroll_pages != 0 {
+        to = to + st.scroll_pages.to_f32() * view_h * 0.9
+        st.scroll_pages = 0
+    }
+    // Focus moved: if the control is above or below the visible part, scroll just enough.
+    let f = w.eph.focus
+    if !f.is_none() && f.bits != st.revealed {
+        st.revealed = f.bits
+        if decl.find(f) is .Some(node) {
+            let ni = node.to_u64()
+            if ni < laid.len() {
+                let r = laid[ni]
+                let inner_y = view.y + 0.5 * ui.nonneg_f32(view.h - view_h)
+                let top = r.y - inner_y - 12.0
+                let bottom = r.y - inner_y + r.h + 12.0
+                if top < to { to = top } else if bottom > to + view_h { to = bottom - view_h }
+            }
+        }
+    }
+    to = std.num.min(limit, std.num.max(0.0, to))
+    if to != at {
+        let _ = w.eph.scroll_by(id, to - at, limit, w.now_ns)
+    }
+    st.page_at = to
+    st.page_limit = limit
+    st.page_view = view_h
+}
+
 fn run_app(move state: State) -> u8 needs { ui.WindowHost, Bando, Look, std.sys.Env, std.sys.Fs } {
     // The theme is known before the window opens, so the first frame already has it.
     refresh_look(mut state)
@@ -2660,6 +2779,7 @@ fn run_app(move state: State) -> u8 needs { ui.WindowHost, Bando, Look, std.sys.
         match move pump {
             .Done => break
             .Draw => {
+                page_scroll(mut scene, mut state)
                 draw(state, mut scene.draft)
                 let (next_d, next_p) = ui.engine.RunDriver.after_draw(move drv, mut sh, mut scene, 16u64)
                 drv = move next_d

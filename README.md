@@ -64,7 +64,9 @@ Described [below](#exercises).
 ### 🧭 Getting around
 
 - **Alt+1**, **Alt+2** and **Alt+3** open Teclado, Partitura and Ejercicios from anywhere; **Alt+T** switches between light and dark.
-- Every card has an **Ocultar** button that folds it down to its title, and **Mostrar** opens it again: the two hands, the keyboard map, *Explorá el teclado* and the tuner. The app remembers which ones you folded.
+- **Moving down the page**: the mouse wheel, the scroll bar on the right (click anywhere on it to jump there), the **↑** and **↓** arrows, **Page Up** / **Page Down**, and **Home** / **End** for the top and the bottom.
+- **Tab** goes through every control, and the page follows it, so you never lose the focus below the edge of the window.
+- Every card has an **Ocultar** button that folds it down to its title, and **Mostrar** opens it again: the two hands, the keyboard map, *Explorá el teclado*, the tuner, Apariencia and the main Partitura or Ejercicios card. The app remembers which ones you folded.
 - When an exercise uses only one hand, the other one fades and says *No se usa en este ejercicio*.
 - The two hands always take the same space side by side, and the score, the piano of the map and the bar strip are centred in their cards. On long scores the bar strip wraps onto several rows, so every bar number stays readable.
 
@@ -174,7 +176,8 @@ Open **Apariencia** in the top bar to choose:
 - [x] Each card's Ocultar / Mostrar button names the card it folds ("Ocultar Mano izquierda"), and a folded hand takes its buttons out of the Tab order.
 - [x] The Apariencia controls are the app's own, so they follow the text size and the palette (checked in renders at 100 and 150 %).
 - [ ] Keyboard focus: pkg/ui draws the focus state itself (a pressed fill on the focused control). Its outline width cannot be set from the app, so a 3 px outline is not guaranteed.
-- [ ] Tab reaches only what is on screen: scroll first with the wheel or the scroll bar. pkg/ui has no way for the app to scroll to the focused control yet, and Page Down does not scroll.
+- [x] Tab reaches the whole page: when the focus goes below or above the window, the page scrolls to it (pkg/ui does this only for text fields, so the app does it in `page_scroll`). A headless test tabs from the top down to the map's piano with no wheel at all.
+- [x] Page Up, Page Down, Home, End and the arrows move the page (headless test).
 - [ ] Not yet tried with a screen reader (NVDA, Narrator, VoiceOver), nor with real key presses on a keyboard.
 - [ ] The macOS side (dark mode and *Reduce motion* through CFPreferences) is written but not yet run on a Mac.
 
